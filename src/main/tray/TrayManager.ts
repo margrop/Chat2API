@@ -70,6 +70,7 @@ export class TrayManager {
   private trayWindow: TrayWindow | null = null
   private mainWindow: BrowserWindow | null = null
   private isRunning: boolean = false
+  private proxyToggleHandler: ((shouldStart: boolean) => Promise<boolean> | boolean) | null = null
 
   private constructor() {}
 
@@ -169,7 +170,8 @@ export class TrayManager {
 
   private buildMenu(): Menu {
     const config = ConfigManager.get()
-    const isZh = config.language === 'zh-CN'
+    const effectiveLanguage = config.language || (app.getLocale().toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US')
+    const isZh = effectiveLanguage === 'zh-CN'
     const template: MenuItemConstructorOptions[] = [
       {
         label: isZh
@@ -186,7 +188,14 @@ export class TrayManager {
             ? 'Stop Proxy'
             : 'Start Proxy',
         click: () => {
-          this.mainWindow?.webContents.send(this.isRunning ? 'proxy:stop' : 'proxy:start')
+          const shouldStart = !this.isRunning
+          if (this.proxyToggleHandler) {
+            Promise.resolve(this.proxyToggleHandler(shouldStart)).catch((err) => {
+              console.error('[TrayManager] Failed to toggle proxy:', err)
+            })
+          } else {
+            this.mainWindow?.webContents.send(this.isRunning ? 'proxy:stop' : 'proxy:start')
+          }
         },
       },
       { type: 'separator' },
@@ -212,6 +221,10 @@ export class TrayManager {
     if (isLinux) {
       this.tray.setContextMenu(this.buildMenu())
     }
+  }
+
+  public setProxyToggleHandler(handler: (shouldStart: boolean) => Promise<boolean> | boolean): void {
+    this.proxyToggleHandler = handler
   }
 
   public updateProxyStatus(running: boolean): void {

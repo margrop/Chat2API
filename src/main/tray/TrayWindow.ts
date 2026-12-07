@@ -102,15 +102,20 @@ export class TrayWindow {
 
     let opacity = 0
     const fadeInterval = setInterval(() => {
+      if (!this.window || this.window.isDestroyed()) {
+        clearInterval(fadeInterval)
+        this.isShowing = false
+        return
+      }
       opacity += 0.15
       if (opacity >= 1) {
-        this.window?.setOpacity(1)
+        this.window.setOpacity(1)
         clearInterval(fadeInterval)
         setTimeout(() => {
           this.isShowing = false
         }, 100)
       } else {
-        this.window?.setOpacity(opacity)
+        this.window.setOpacity(opacity)
       }
     }, 16)
   }

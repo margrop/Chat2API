@@ -18,9 +18,7 @@ import {
   transformResponseToAnthropic,
   transformChunkToAnthropic
 } from '../utils/toolFormatConverter'
-import { isAuthFailure } from '../utils/errorClassification'
-
-const MAX_ACCOUNT_FAILOVER_ATTEMPTS = 5
+import { executeWithAccountFailover } from '../utils/accountFailover'
 
 const router = new Router({ prefix: '/v1/chat' })
 
@@ -173,80 +171,21 @@ router.post('/completions', async (ctx: Context) => {
   let actualModel = selection.actualModel
 
   try {
-    let result: Awaited<ReturnType<typeof requestForwarder.forwardChatCompletion>> | null = null
+    const failoverResult = await executeWithAccountFailover({
+      request,
+      requestId,
+      startTime,
+      clientIP,
+      strategy: config.loadBalanceStrategy,
+      preferredProviderId,
+      initialSelection: selection,
+      attemptedAccountIds,
+    })
 
-    for (let failoverAttempt = 0; failoverAttempt < MAX_ACCOUNT_FAILOVER_ATTEMPTS; failoverAttempt++) {
-      account = selection.account
-      provider = selection.provider
-      actualModel = selection.actualModel
-      attemptedAccountIds.add(account.id)
-
-      const context: ProxyContext = {
-        requestId,
-        providerId: provider.id,
-        accountId: account.id,
-        model: request.model,
-        actualModel,
-        startTime,
-        isStream: request.stream || false,
-        clientIP,
-      }
-
-      proxyStatusManager.recordRequestStart(request.model, provider.id, account.id)
-
-      result = await requestForwarder.forwardChatCompletion(
-        request,
-        account,
-        provider,
-        actualModel,
-        context
-      )
-
-      if (result.success) {
-        break
-      }
-
-      const authFailed = isAuthFailure(result.status, result.error)
-      if (authFailed) {
-        loadBalancer.markAccountFailed(account.id, true)
-        storeManager.updateAccount(account.id, {
-          status: 'expired',
-          errorMessage: result.error || 'Authorization Failed',
-        })
-      } else if (result.status && result.status >= 400 && result.status !== 429) {
-        loadBalancer.markAccountFailed(account.id)
-      }
-
-      const canFailover =
-        failoverAttempt < MAX_ACCOUNT_FAILOVER_ATTEMPTS - 1 &&
-        (authFailed || !result.status || result.status === 429 || result.status >= 500)
-
-      if (!canFailover) {
-        break
-      }
-
-      const nextSelection = loadBalancer.selectAccount(
-        request.model,
-        config.loadBalanceStrategy,
-        preferredProviderId,
-        undefined,
-        attemptedAccountIds
-      )
-
-      if (!nextSelection) {
-        break
-      }
-
-      storeManager.addLog('warn', `Account failed (${result.error}), failing over to next account`, {
-        requestId,
-        providerId: provider.id,
-        accountId: account.id,
-        model: request.model,
-        latency: Date.now() - startTime,
-      })
-
-      selection = nextSelection
-    }
+    account = failoverResult.account
+    provider = failoverResult.provider
+    actualModel = failoverResult.actualModel
+    const result = failoverResult.result
 
     const latency = Date.now() - startTime
 
@@ -399,12 +338,42 @@ router.post('/completions', async (ctx: Context) => {
 
       // Create a wrapper stream to handle errors and collect content
       const wrapperStream = new PassThrough()
-
-      // Collect stream content for logging (raw SSE output)
+      const shouldCollectBody = Boolean(config.requestLogConfig?.includeBodies)
+      const maxBodyChars = config.requestLogConfig?.maxBodyChars || 8000
       let collectedContent = ''
+      let streamCompleted = false
+
+      const appendCollectedContent = (chunk: Buffer) => {
+        if (!shouldCollectBody || collectedContent.length >= maxBodyChars) {
+          return
+        }
+        const remaining = maxBodyChars - collectedContent.length
+        collectedContent += chunk.toString('utf8').slice(0, remaining)
+      }
+
+      const destroyUpstreamStream = () => {
+        try {
+          const streamWithDestroy = result.stream as { destroy?: () => void }
+          streamWithDestroy.destroy?.()
+        } catch {
+          // Ignore destroy errors on already closed stream
+        }
+      }
+
+      ctx.res.once('close', () => {
+        if (!streamCompleted && !ctx.res.writableEnded) {
+          streamCompleted = true
+          destroyUpstreamStream()
+          if (!wrapperStream.destroyed) {
+            wrapperStream.end()
+          }
+        }
+      })
 
       // Handle stream errors
       result.stream.once('error', (err: Error) => {
+        if (streamCompleted) return
+        streamCompleted = true
         console.error('[Chat] Stream error:', err.message)
 
         // Send error as SSE event
@@ -437,18 +406,17 @@ router.post('/completions', async (ctx: Context) => {
       // Check if stream is already in correct SSE format (from adapters like Kimi, GLM, DeepSeek)
       if (result.skipTransform) {
         // Stream is already formatted, pipe through wrapper and collect
-        result.stream.on('data', (chunk: Buffer) => {
-          collectedContent += chunk.toString()
-        })
+        result.stream.on('data', appendCollectedContent)
 
         result.stream.pipe(wrapperStream, { end: false })
 
         // When source stream ends normally, update log and end wrapper
         result.stream.once('end', () => {
+          streamCompleted = true
           // Update log with collected response
-          if (logEntryId) {
+          if (logEntryId && collectedContent) {
             storeManager.updateRequestLog(logEntryId, {
-              responseBody: collectedContent || undefined,
+              responseBody: collectedContent,
             })
           }
           wrapperStream.end()
@@ -464,18 +432,17 @@ router.post('/completions', async (ctx: Context) => {
         )
 
         // Collect from transform stream output
-        transformStream.on('data', (chunk: Buffer) => {
-          collectedContent += chunk.toString()
-        })
+        transformStream.on('data', appendCollectedContent)
 
         result.stream.pipe(transformStream)
         transformStream.pipe(wrapperStream, { end: false })
 
         transformStream.once('end', () => {
+          streamCompleted = true
           // Update log with collected response
-          if (logEntryId) {
+          if (logEntryId && collectedContent) {
             storeManager.updateRequestLog(logEntryId, {
-              responseBody: collectedContent || undefined,
+              responseBody: collectedContent,
             })
           }
           wrapperStream.end()

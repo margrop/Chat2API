@@ -40,11 +40,32 @@ export class ProviderChecker {
     }
   }
 
+  private static buildBuiltinCheckUrl(config: BuiltinProviderConfig): string {
+    if (!config.tokenCheckEndpoint) {
+      return config.apiEndpoint
+    }
+
+    if (/^https?:\/\//i.test(config.tokenCheckEndpoint)) {
+      return config.tokenCheckEndpoint
+    }
+
+    const normalizedBase = config.apiEndpoint.replace(/\/$/, '')
+    if (config.tokenCheckEndpoint.startsWith('/api/') && normalizedBase.endsWith('/api')) {
+      return `${normalizedBase.slice(0, -4)}${config.tokenCheckEndpoint}`
+    }
+
+    if (config.id === 'glm') {
+      return new URL(config.tokenCheckEndpoint, normalizedBase).toString()
+    }
+
+    return `${normalizedBase}${config.tokenCheckEndpoint}`
+  }
+
   private static async checkBuiltinProvider(config: BuiltinProviderConfig): Promise<ProviderCheckResult> {
     const startTime = Date.now()
     
     try {
-      const checkUrl = `${config.apiEndpoint.replace('/api', '')}${config.tokenCheckEndpoint || '/health'}`
+      const checkUrl = this.buildBuiltinCheckUrl(config)
       
       const response = await axios({
         method: 'GET',
@@ -145,6 +166,8 @@ export class ProviderChecker {
         return this.checkQwenToken(account.credentials.ticket)
       case 'qwen-ai':
         return this.checkQwenAiToken(account.credentials.token)
+      case 'zai':
+        return this.checkZaiToken(account.credentials.token)
       case 'perplexity':
         return this.checkPerplexityToken(account.credentials.sessionToken || account.credentials.token)
       case 'mimo':
@@ -179,9 +202,11 @@ export class ProviderChecker {
   }
 
   private static async checkDeepSeekToken(token: string): Promise<TokenCheckResult> {
+    if (!token) {
+      return { valid: false, error: 'Token cannot be empty' }
+    }
+
     try {
-      console.log('[DeepSeek] Validating Token:', token.substring(0, 20) + '...')
-      
       const response = await axios.get(
         'https://chat.deepseek.com/api/v0/users/current',
         {
@@ -196,9 +221,6 @@ export class ProviderChecker {
           validateStatus: () => true,
         }
       )
-      
-      console.log('[DeepSeek] Response status:', response.status)
-      console.log('[DeepSeek] Response data:', JSON.stringify(response.data, null, 2))
       
       // Response format: { code: 0, data: { biz_data: { ... } } }
       if (response.status === 200 && response.data?.code === 0 && response.data?.data?.biz_data) {
@@ -229,9 +251,11 @@ export class ProviderChecker {
   }
 
   private static async checkGLMToken(refreshToken: string): Promise<TokenCheckResult> {
+    if (!refreshToken) {
+      return { valid: false, error: 'Refresh token cannot be empty' }
+    }
+
     try {
-      console.log('[GLM] Validating Token:', refreshToken.substring(0, 20) + '...')
-      
       const sign = await this.generateGLMSignV2()
       
       const response = await axios.post(
@@ -273,9 +297,6 @@ export class ProviderChecker {
           validateStatus: () => true,
         }
       )
-      
-      console.log('[GLM] Response status:', response.status)
-      console.log('[GLM] Response data:', JSON.stringify(response.data, null, 2))
       
       if (response.status === 200 && response.data?.result?.access_token) {
         return {
@@ -325,9 +346,11 @@ export class ProviderChecker {
   }
 
   private static async checkKimiToken(token: string): Promise<TokenCheckResult> {
+    if (!token) {
+      return { valid: false, error: 'Token cannot be empty' }
+    }
+
     try {
-      console.log('[Kimi] Validating Token:', token.substring(0, 20) + '...')
-      
       const response = await axios.post(
         'https://www.kimi.com/apiv2/kimi.gateway.order.v1.SubscriptionService/GetSubscription',
         {},
@@ -344,9 +367,6 @@ export class ProviderChecker {
           validateStatus: () => true,
         }
       )
-      
-      console.log('[Kimi] Response status:', response.status)
-      console.log('[Kimi] Response data:', JSON.stringify(response.data, null, 2))
       
       if (response.status === 200 && response.data?.subscription) {
         return {
@@ -373,9 +393,11 @@ export class ProviderChecker {
     _realUserID: string,
     token: string
   ): Promise<TokenCheckResult> {
+    if (!token) {
+      return { valid: false, error: 'Token cannot be empty' }
+    }
+
     try {
-      console.log('[MiniMax] Validating Token:', token.substring(0, 30) + '...')
-      
       const crypto = await import('crypto')
       
       let realUserID = ''
@@ -458,9 +480,6 @@ export class ProviderChecker {
         }
       )
       
-      console.log('[MiniMax] Response status:', response.status)
-      console.log('[MiniMax] Response data:', JSON.stringify(response.data, null, 2))
-      
       if (response.status === 200 && response.data?.data?.deviceIDStr) {
         const userInfo = response.data.data.userInfo
         return {
@@ -489,6 +508,10 @@ export class ProviderChecker {
   }
 
   private static async checkQwenToken(ticket: string): Promise<TokenCheckResult> {
+    if (!ticket) {
+      return { valid: false, error: 'SSO ticket cannot be empty' }
+    }
+
     try {
       const response = await axios.post(
         'https://chat2-api.qianwen.com/api/v2/session/page/list',
@@ -538,6 +561,10 @@ export class ProviderChecker {
   }
 
   private static async checkQwenAiToken(token: string): Promise<TokenCheckResult> {
+    if (!token) {
+      return { valid: false, error: 'Token cannot be empty' }
+    }
+
     try {
       const response = await axios.get(
         'https://chat.qwen.ai/api/v2/user',
@@ -575,6 +602,45 @@ export class ProviderChecker {
           ? error.message
           : 'Connection failed',
       }
+    }
+  }
+
+  private static checkZaiToken(token: string): TokenCheckResult {
+    if (!token) {
+      return { valid: false, error: 'Token cannot be empty' }
+    }
+
+    const parts = token.split('.')
+    if (!token.startsWith('eyJ') || parts.length !== 3) {
+      return { valid: false, error: 'Invalid Z.ai JWT token' }
+    }
+
+    try {
+      const payloadStr = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+      const padded = payloadStr + '='.repeat((4 - (payloadStr.length % 4)) % 4)
+      const payload = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'))
+
+      if (payload.email && String(payload.email).includes('@guest.com')) {
+        return { valid: false, error: 'Guest account not allowed, please login with a real account' }
+      }
+
+      if (typeof payload.exp === 'number' && payload.exp * 1000 < Date.now()) {
+        return { valid: false, error: 'Token expired' }
+      }
+
+      if (payload && payload.id) {
+        return {
+          valid: true,
+          userInfo: {
+            email: payload.email || undefined,
+            name: payload.email || payload.id,
+          },
+        }
+      }
+
+      return { valid: false, error: 'Invalid Z.ai JWT payload' }
+    } catch {
+      return { valid: false, error: 'Invalid Z.ai JWT token' }
     }
   }
 

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { PassThrough } from 'node:stream'
 import test from 'node:test'
 
 import {
   createAuthError,
   extractErrorMessage,
   extractErrorStatus,
+  extractResponseErrorMessage,
   isAuthFailure,
   isRetryableFailure,
 } from '../../src/main/proxy/utils/errorClassification.ts'
@@ -22,6 +24,14 @@ test('extractErrorStatus identifies auth errors including DeepSeek Authorization
   )
   assert.equal(
     extractErrorStatus(createAuthError('Failed to acquire token: Authorization Failed', 401)),
+    401
+  )
+  assert.equal(
+    extractErrorStatus(new Error('Qwen ticket not configured, please add ticket in account settings')),
+    401
+  )
+  assert.equal(
+    extractErrorStatus(new Error('Mimo credentials not configured')),
     401
   )
   assert.equal(
@@ -90,13 +100,57 @@ test('DeepSeek proxy and OAuth adapters handle auth failures cleanly without cre
   assert.match(oauthAdapterSource, /response\.data\?\.data\?\.biz_data\?\.token \|\| response\.data\?\.biz_data\?\.token/)
 })
 
-test('forwarder preserves error status on failure and chat route fails over on expired accounts', () => {
+test('extractResponseErrorMessage reads and destroys Readable error streams', async () => {
+  const jsonStream = new PassThrough()
+  jsonStream.end(JSON.stringify({ data: { biz_msg: 'Authorization Failed' } }))
+  const jsonMsg = await extractResponseErrorMessage({ status: 401, data: jsonStream })
+  assert.equal(jsonMsg, 'Authorization Failed')
+  assert.equal(jsonStream.destroyed, true)
+
+  const textStream = new PassThrough()
+  textStream.end('Upstream rate limit exceeded')
+  const textMsg = await extractResponseErrorMessage({ status: 429, data: textStream })
+  assert.equal(textMsg, 'Upstream rate limit exceeded')
+  assert.equal(textStream.destroyed, true)
+
+  assert.equal(
+    await extractResponseErrorMessage({ status: 502, data: Buffer.from('{"error":{"message":"Bad gateway"}}') }),
+    'Bad gateway'
+  )
+  assert.equal(await extractResponseErrorMessage({ status: 500 }), 'HTTP 500')
+})
+
+test('forwarder preserves error status on failure and extracts stream error bodies', () => {
   const forwarderSource = readFileSync(resolve('src/main/proxy/forwarder.ts'), 'utf8')
   const chatRouteSource = readFileSync(resolve('src/main/proxy/routes/chat.ts'), 'utf8')
+  const completionsRouteSource = readFileSync(resolve('src/main/proxy/routes/completions.ts'), 'utf8')
+  const failoverSource = readFileSync(resolve('src/main/proxy/utils/accountFailover.ts'), 'utf8')
 
   assert.match(forwarderSource, /status:\s*lastStatus/)
   assert.match(forwarderSource, /if \(!isRetryableFailure\(lastStatus, lastError\)\) \{/)
-  assert.match(chatRouteSource, /MAX_ACCOUNT_FAILOVER_ATTEMPTS/)
-  assert.match(chatRouteSource, /status:\s*'expired'/)
-  assert.match(chatRouteSource, /loadBalancer\.markAccountFailed\(account\.id, true\)/)
+  assert.match(forwarderSource, /await extractResponseErrorMessage\(response\)/)
+  assert.doesNotMatch(forwarderSource, /let errorMessage = `HTTP \$\{response\.status\}`/)
+
+  assert.match(chatRouteSource, /executeWithAccountFailover\(/)
+  assert.match(chatRouteSource, /ctx\.res\.once\('close'/)
+  assert.match(completionsRouteSource, /executeWithAccountFailover\(/)
+  assert.match(completionsRouteSource, /if \(result\.skipTransform\)/)
+  assert.match(failoverSource, /MAX_ACCOUNT_FAILOVER_ATTEMPTS/)
+  assert.match(failoverSource, /status:\s*'expired'/)
+  assert.match(failoverSource, /loadBalancer\.markAccountFailed\(account\.id, true\)/)
+})
+
+test('provider checker guards empty credentials, supports Z.ai, and wires tray toggle handler', () => {
+  const checkerSource = readFileSync(resolve('src/main/providers/checker.ts'), 'utf8')
+  const traySource = readFileSync(resolve('src/main/tray/TrayManager.ts'), 'utf8')
+  const handlersSource = readFileSync(resolve('src/main/ipc/handlers.ts'), 'utf8')
+
+  assert.match(checkerSource, /buildBuiltinCheckUrl\(/)
+  assert.match(checkerSource, /case 'zai':/)
+  assert.match(checkerSource, /private static checkZaiToken\(/)
+  assert.doesNotMatch(checkerSource, /Validating Token:', token\.substring/)
+
+  assert.match(traySource, /setProxyToggleHandler\(/)
+  assert.match(traySource, /app\.getLocale\(\)/)
+  assert.match(handlersSource, /TrayManager\.getInstance\(\)\.setProxyToggleHandler\(/)
 })

@@ -5,6 +5,7 @@ import { createTrayManager, TrayManager } from './tray/TrayManager'
 import { registerIpcHandlers } from './ipc/handlers'
 import { UpdaterManager } from './updater'
 import { storeManager } from './store/store'
+import { proxyStatusManager } from './proxy/status'
 
 // Prevent uncaught exceptions from crashing the app
 process.on('uncaughtException', (error) => {
@@ -98,6 +99,7 @@ async function setupApp(): Promise<void> {
   await registerIpcHandlers(mainWindow)
 
   trayManager = createTrayManager(mainWindow)
+  trayManager.updateProxyStatus(proxyStatusManager.getRunningStatus().isRunning)
 
   await loadAppContent(mainWindow)
 

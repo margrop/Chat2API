@@ -6,11 +6,11 @@
 import Router from '@koa/router'
 import type { Context } from 'koa'
 import { loadBalancer } from '../loadbalancer'
-import { requestForwarder } from '../forwarder'
 import { streamHandler } from '../stream'
 import { proxyStatusManager } from '../status'
 import { modelMapper } from '../modelMapper'
 import { storeManager } from '../../store/store'
+import { executeWithAccountFailover } from '../utils/accountFailover'
 
 const router = new Router({ prefix: '/v1' })
 
@@ -36,7 +36,7 @@ function generateRequestId(): string {
 /**
  * Convert prompt to messages format
  */
-function promptToMessages(prompt: string | string[]): Array<{ role: string; content: string }> {
+function promptToMessages(prompt: string | string[]): Array<{ role: 'user' | 'assistant'; content: string }> {
   if (Array.isArray(prompt)) {
     return prompt.map((p, index) => ({
       role: index % 2 === 0 ? 'user' : 'assistant',
@@ -96,11 +96,13 @@ router.post('/completions', async (ctx: Context) => {
   const preferredProviderId = modelMapper.getPreferredProvider(request.model)
   const preferredAccountId = modelMapper.getPreferredAccount(request.model)
 
+  const attemptedAccountIds = new Set<string>()
   const selection = loadBalancer.selectAccount(
     request.model,
     config.loadBalanceStrategy,
     preferredProviderId,
-    preferredAccountId
+    preferredAccountId,
+    attemptedAccountIds
   )
 
   if (!selection) {
@@ -115,10 +117,10 @@ router.post('/completions', async (ctx: Context) => {
     return
   }
 
-  const { account, provider, actualModel } = selection
+  let { account, provider, actualModel } = selection
 
   const chatRequest = {
-    model: actualModel,
+    model: request.model,
     messages: promptToMessages(request.prompt),
     max_tokens: request.max_tokens,
     temperature: request.temperature,
@@ -128,40 +130,77 @@ router.post('/completions', async (ctx: Context) => {
     stop: request.stop,
   }
 
-  proxyStatusManager.recordRequestStart(request.model, provider.id, account.id)
+  const clientIP =
+    (ctx.headers['x-real-ip'] as string) ||
+    (ctx.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+    ctx.ip ||
+    '127.0.0.1'
 
   try {
-    const result = await requestForwarder.forwardChatCompletion(
-      chatRequest,
-      account,
-      provider,
-      actualModel,
-      {
+    const failoverResult = await executeWithAccountFailover({
+      request: chatRequest,
+      requestId,
+      startTime,
+      clientIP,
+      strategy: config.loadBalanceStrategy,
+      preferredProviderId,
+      initialSelection: selection,
+      attemptedAccountIds,
+    })
+
+    account = failoverResult.account
+    provider = failoverResult.provider
+    actualModel = failoverResult.actualModel
+    const result = failoverResult.result
+
+    const latency = Date.now() - startTime
+
+    if (!result || !result.success) {
+      const errorStatus = result?.status || 500
+      const errorMessage = result?.error || 'Request failed'
+
+      proxyStatusManager.recordRequestFailure(latency)
+
+      ctx.status = errorStatus
+      ctx.body = {
+        error: {
+          message: errorMessage,
+          type: errorStatus === 401 || errorStatus === 403 ? 'authentication_error' : 'api_error',
+          code: errorStatus === 401 || errorStatus === 403 ? 'invalid_account_credentials' : null,
+        },
+      }
+
+      storeManager.addLog('error', `Request failed: ${errorMessage}`, {
         requestId,
         providerId: provider.id,
         accountId: account.id,
         model: request.model,
+        latency,
+      })
+      storeManager.addRequestLog({
+        timestamp: startTime,
+        status: 'error',
+        statusCode: errorStatus,
+        method: 'POST',
+        url: '/v1/completions',
+        model: request.model,
         actualModel,
-        startTime,
+        providerId: provider.id,
+        providerName: provider.name,
+        accountId: account.id,
+        accountName: account.name,
+        requestBody: JSON.stringify(request),
+        userInput: Array.isArray(request.prompt) ? request.prompt.join('\n') : request.prompt,
+        responseStatus: errorStatus,
+        latency,
         isStream: request.stream || false,
-      }
-    )
-
-    const latency = Date.now() - startTime
-
-    if (!result.success) {
-      proxyStatusManager.recordRequestFailure(latency)
-
-      ctx.status = result.status || 500
-      ctx.body = {
-        error: {
-          message: result.error || 'Request failed',
-          type: 'api_error',
-        },
-      }
+        errorMessage,
+      })
+      storeManager.recordRequestInStats(false, latency, request.model, provider.id, account.id)
       return
     }
 
+    loadBalancer.clearAccountFailure(account.id)
     proxyStatusManager.recordRequestSuccess(latency)
 
     storeManager.updateAccount(account.id, {
@@ -179,6 +218,25 @@ router.post('/completions', async (ctx: Context) => {
       latency,
       isStream: request.stream,
     })
+    storeManager.addRequestLog({
+      timestamp: startTime,
+      status: 'success',
+      statusCode: 200,
+      method: 'POST',
+      url: '/v1/completions',
+      model: request.model,
+      actualModel,
+      providerId: provider.id,
+      providerName: provider.name,
+      accountId: account.id,
+      accountName: account.name,
+      requestBody: JSON.stringify(request),
+      userInput: Array.isArray(request.prompt) ? request.prompt.join('\n') : request.prompt,
+      responseStatus: 200,
+      latency,
+      isStream: request.stream || false,
+    })
+    storeManager.recordRequestInStats(true, latency, request.model, provider.id, account.id)
 
     if (request.stream && result.stream) {
       ctx.set('Content-Type', 'text/event-stream')
@@ -186,9 +244,20 @@ router.post('/completions', async (ctx: Context) => {
       ctx.set('Connection', 'keep-alive')
       ctx.set('X-Accel-Buffering', 'no')
 
-      const transformStream = streamHandler.createTransformStream(actualModel, requestId)
-      result.stream.pipe(transformStream)
-      ctx.body = transformStream
+      ctx.res.once('close', () => {
+        if (!ctx.res.writableEnded) {
+          const streamWithDestroy = result.stream as { destroy?: () => void }
+          streamWithDestroy.destroy?.()
+        }
+      })
+
+      if (result.skipTransform) {
+        ctx.body = result.stream
+      } else {
+        const transformStream = streamHandler.createTransformStream(actualModel, requestId)
+        result.stream.pipe(transformStream)
+        ctx.body = transformStream
+      }
     } else {
       ctx.set('Content-Type', 'application/json')
       ctx.body = result.body
@@ -196,11 +265,21 @@ router.post('/completions', async (ctx: Context) => {
   } catch (error) {
     const latency = Date.now() - startTime
     proxyStatusManager.recordRequestFailure(latency)
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+
+    storeManager.addLog('error', `Request exception: ${errorMessage}`, {
+      requestId,
+      providerId: provider.id,
+      accountId: account.id,
+      model: request.model,
+      latency,
+    })
+    storeManager.recordRequestInStats(false, latency, request.model, provider.id, account.id)
 
     ctx.status = 500
     ctx.body = {
       error: {
-        message: error instanceof Error ? error.message : 'Unknown error',
+        message: errorMessage,
         type: 'internal_error',
       },
     }

@@ -74,50 +74,28 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     updaterManager.initialize(mainWindow)
   }
 
-  // Check if auto-start proxy is needed
-  const config = storeManager.getConfig()
-  if (config.autoStartProxy) {
-    console.log('[App] Auto-starting proxy service...')
-    const proxyPort = config.proxyPort
-    const proxyHost = config.proxyHost || '127.0.0.1'
-    try {
-      proxyServer = new ProxyServer()
-      const success = await proxyServer.start(proxyPort, proxyHost)
-      if (success) {
-        proxyStartTime = Date.now()
-        console.log('[App] Proxy service auto-started successfully, port:', proxyPort)
-        const status: ProxyStatus = {
-          isRunning: true,
-          port: proxyPort,
-          host: proxyHost,
-          uptime: 0,
-          connections: 0,
-        }
-        mainWindow?.webContents.send(IpcChannels.PROXY_STATUS_CHANGED, status)
-      } else {
-        proxyServer = null
-        console.log('[App] Proxy service auto-start failed')
+  const broadcastProxyStatus = (status: ProxyStatus) => {
+    BrowserWindow.getAllWindows().forEach((win) => {
+      if (!win.isDestroyed()) {
+        win.webContents.send(IpcChannels.PROXY_STATUS_CHANGED, status)
       }
-    } catch (error) {
-      console.error('[App] Proxy service auto-start failed:', error)
-      proxyServer = null
-    }
+    })
   }
 
-  ipcMain.handle(IpcChannels.PROXY_START, async (_, port?: number): Promise<boolean> => {
+  const startProxyServer = async (port?: number): Promise<boolean> => {
     try {
       if (proxyServer) {
         console.log('Proxy server is already running')
         return true
       }
 
-      const config = storeManager.getConfig()
-      const proxyPort = port || config.proxyPort
-      const proxyHost = config.proxyHost || '127.0.0.1'
+      const currentConfig = storeManager.getConfig()
+      const proxyPort = port || currentConfig.proxyPort
+      const proxyHost = currentConfig.proxyHost || '127.0.0.1'
 
       proxyServer = new ProxyServer()
       const success = await proxyServer.start(proxyPort, proxyHost)
-      
+
       if (success) {
         proxyStartTime = Date.now()
         const status: ProxyStatus = {
@@ -127,28 +105,28 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
           uptime: 0,
           connections: 0,
         }
-        mainWindow?.webContents.send(IpcChannels.PROXY_STATUS_CHANGED, status)
+        broadcastProxyStatus(status)
         TrayManager.getInstance().updateProxyStatus(true)
       } else {
         proxyServer = null
       }
-      
+
       return success
     } catch (error) {
       console.error('Failed to start proxy:', error)
       proxyServer = null
       return false
     }
-  })
+  }
 
-  ipcMain.handle(IpcChannels.PROXY_STOP, async (): Promise<boolean> => {
+  const stopProxyServer = async (): Promise<boolean> => {
     try {
       if (!proxyServer) {
         return true
       }
 
       const success = await proxyServer.stop()
-      
+
       if (success) {
         const status: ProxyStatus = {
           isRunning: false,
@@ -159,15 +137,39 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
         }
         proxyServer = null
         proxyStartTime = null
-        mainWindow?.webContents.send(IpcChannels.PROXY_STATUS_CHANGED, status)
+        broadcastProxyStatus(status)
         TrayManager.getInstance().updateProxyStatus(false)
       }
-      
+
       return success
     } catch (error) {
       console.error('Failed to stop proxy:', error)
       return false
     }
+  }
+
+  TrayManager.getInstance().setProxyToggleHandler(async (shouldStart) => {
+    return shouldStart ? startProxyServer() : stopProxyServer()
+  })
+
+  // Check if auto-start proxy is needed
+  const config = storeManager.getConfig()
+  if (config.autoStartProxy) {
+    console.log('[App] Auto-starting proxy service...')
+    const started = await startProxyServer(config.proxyPort)
+    if (started) {
+      console.log('[App] Proxy service auto-started successfully, port:', config.proxyPort)
+    } else {
+      console.log('[App] Proxy service auto-start failed')
+    }
+  }
+
+  ipcMain.handle(IpcChannels.PROXY_START, async (_, port?: number): Promise<boolean> => {
+    return startProxyServer(port)
+  })
+
+  ipcMain.handle(IpcChannels.PROXY_STOP, async (): Promise<boolean> => {
+    return stopProxyServer()
   })
 
   ipcMain.handle(IpcChannels.PROXY_GET_STATUS, async (): Promise<ProxyStatus> => {

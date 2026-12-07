@@ -32,6 +32,7 @@ import {
 import {
   extractErrorMessage,
   extractErrorStatus,
+  extractResponseErrorMessage,
   isRetryableFailure,
 } from './utils/errorClassification'
 
@@ -376,7 +377,7 @@ export class RequestForwarder {
         return {
           success: false,
           status: response.status,
-          error: this.extractErrorMessage(response),
+          error: await extractResponseErrorMessage(response),
           latency,
         }
       }
@@ -450,20 +451,10 @@ export class RequestForwarder {
       const latency = Date.now() - startTime
 
       if (response.status >= 400) {
-        let errorMessage = `HTTP ${response.status}`
-        if (response.data) {
-          if (typeof response.data === 'string') {
-            errorMessage = response.data
-          } else if (response.data.msg) {
-            errorMessage = response.data.msg
-          } else if (response.data.error?.message) {
-            errorMessage = response.data.error.message
-          }
-        }
         return {
           success: false,
           status: response.status,
-          error: errorMessage,
+          error: await extractResponseErrorMessage(response),
           latency,
         }
       }
@@ -559,22 +550,10 @@ export class RequestForwarder {
       const latency = Date.now() - startTime
 
       if (response.status >= 400) {
-        let errorMessage = `HTTP ${response.status}`
-        if (response.data) {
-          if (typeof response.data === 'string') {
-            errorMessage = response.data
-          } else if (response.data.msg) {
-            errorMessage = response.data.msg
-          } else if (response.data.message) {
-            errorMessage = response.data.message
-          } else if (response.data.error?.message) {
-            errorMessage = response.data.error.message
-          }
-        }
         return {
           success: false,
           status: response.status,
-          error: errorMessage,
+          error: await extractResponseErrorMessage(response),
           latency,
         }
       }
@@ -657,11 +636,10 @@ export class RequestForwarder {
       const latency = Date.now() - startTime
 
       if (response.status >= 400) {
-        let errorMessage = `HTTP ${response.status}`
         return {
           success: false,
           status: response.status,
-          error: errorMessage,
+          error: await extractResponseErrorMessage(response),
           latency,
         }
       }
@@ -752,11 +730,10 @@ export class RequestForwarder {
       const latency = Date.now() - startTime
 
       if (response.status >= 400) {
-        let errorMessage = `HTTP ${response.status}`
         return {
           success: false,
           status: response.status,
-          error: errorMessage,
+          error: await extractResponseErrorMessage(response),
           latency,
         }
       }
@@ -835,11 +812,10 @@ export class RequestForwarder {
       const latency = Date.now() - startTime
 
       if (response.status >= 400) {
-        let errorMessage = `HTTP ${response.status}`
         return {
           success: false,
           status: response.status,
-          error: errorMessage,
+          error: await extractResponseErrorMessage(response),
           latency,
         }
       }
@@ -921,11 +897,10 @@ export class RequestForwarder {
       const latency = Date.now() - startTime
 
       if (response.status >= 400) {
-        let errorMessage = `HTTP ${response.status}`
         return {
           success: false,
           status: response.status,
-          error: errorMessage,
+          error: await extractResponseErrorMessage(response),
           latency,
         }
       }
@@ -1005,11 +980,10 @@ export class RequestForwarder {
       const latency = Date.now() - startTime
 
       if (response && response.status >= 400) {
-        let errorMessage = `HTTP ${response.status}`
         return {
           success: false,
           status: response.status,
-          error: errorMessage,
+          error: await extractResponseErrorMessage(response),
           latency,
         }
       }
@@ -1107,11 +1081,10 @@ export class RequestForwarder {
       const latency = Date.now() - startTime
 
       if (response.status >= 400) {
-        let errorMessage = `HTTP ${response.status}`
         return {
           success: false,
           status: response.status,
-          error: errorMessage,
+          error: await extractResponseErrorMessage(response),
           latency,
         }
       }
@@ -1454,7 +1427,7 @@ export class RequestForwarder {
         return {
           success: false,
           status: response.status,
-          error: this.extractErrorMessage(response),
+          error: await extractResponseErrorMessage(response),
           latency,
         }
       }
