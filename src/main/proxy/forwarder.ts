@@ -29,6 +29,11 @@ import {
   SummaryGenerator,
   type ChatMessage as ContextChatMessage,
 } from './services/contextManagementService'
+import {
+  extractErrorMessage,
+  extractErrorStatus,
+  isRetryableFailure,
+} from './utils/errorClassification'
 
 function shouldDeleteSession(): boolean {
   return sessionManager.shouldDeleteAfterChat()
@@ -230,12 +235,14 @@ export class RequestForwarder {
     const startTime = Date.now()
     const config = storeManager.getConfig()
     const maxRetries = config.retryCount
+    const retryDelay = proxyStatusManager.getConfig().retryDelay || 5000
 
     let lastError: string | undefined
+    let lastStatus: number | undefined
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       if (attempt > 0) {
-        await this.delay(5000)
+        await this.delay(retryDelay)
       }
 
       let modifiedRequest = request
@@ -297,18 +304,34 @@ export class RequestForwarder {
         }
 
         lastError = result.error
+        lastStatus = result.status ?? extractErrorStatus(result.error)
 
-        if (result.status && result.status < 500 && result.status !== 429) {
+        if (!isRetryableFailure(lastStatus, lastError)) {
           break
         }
       } catch (error) {
-        lastError = error instanceof Error ? error.message : 'Unknown error'
+        lastError = extractErrorMessage(error)
+        lastStatus = extractErrorStatus(error)
+
+        if (!isRetryableFailure(lastStatus, error)) {
+          break
+        }
       }
     }
 
     return {
       success: false,
+      status: lastStatus,
       error: lastError || 'Request failed after retries',
+      latency: Date.now() - startTime,
+    }
+  }
+
+  private buildErrorResult(error: unknown, startTime: number): ForwardResult {
+    return {
+      success: false,
+      status: extractErrorStatus(error),
+      error: extractErrorMessage(error),
       latency: Date.now() - startTime,
     }
   }
@@ -499,12 +522,7 @@ export class RequestForwarder {
         providerSessionId: sessionId,
       }
     } catch (error) {
-      const latency = Date.now() - startTime
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-        latency,
-      }
+      return this.buildErrorResult(error, startTime)
     }
   }
 
@@ -611,12 +629,7 @@ export class RequestForwarder {
         providerSessionId: handler.getConversationId() ?? undefined,
       }
     } catch (error) {
-      const latency = Date.now() - startTime
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-        latency,
-      }
+      return this.buildErrorResult(error, startTime)
     }
   }
 
@@ -703,12 +716,7 @@ export class RequestForwarder {
         providerSessionId: handler.getConversationId() ?? undefined,
       }
     } catch (error) {
-      const latency = Date.now() - startTime
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-        latency,
-      }
+      return this.buildErrorResult(error, startTime)
     }
   }
 
@@ -797,12 +805,7 @@ export class RequestForwarder {
         providerSessionId: sessionId,
       }
     } catch (error) {
-      const latency = Date.now() - startTime
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-        latency,
-      }
+      return this.buildErrorResult(error, startTime)
     }
   }
 
@@ -885,12 +888,7 @@ export class RequestForwarder {
         providerSessionId: chatId,
       }
     } catch (error) {
-      const latency = Date.now() - startTime
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-        latency,
-      }
+      return this.buildErrorResult(error, startTime)
     }
   }
 
@@ -976,12 +974,7 @@ export class RequestForwarder {
         providerSessionId: chatId,
       }
     } catch (error) {
-      const latency = Date.now() - startTime
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-        latency,
-      }
+      return this.buildErrorResult(error, startTime)
     }
   }
 
@@ -1079,12 +1072,7 @@ export class RequestForwarder {
         latency,
       }
     } catch (error) {
-      const latency = Date.now() - startTime
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-        latency,
-      }
+      return this.buildErrorResult(error, startTime)
     }
   }
 
@@ -1197,13 +1185,8 @@ export class RequestForwarder {
         providerSessionId: conversationId,
       }
     } catch (error) {
-      const latency = Date.now() - startTime
       console.error('[Mimo] Forward error:', error)
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-        latency,
-      }
+      return this.buildErrorResult(error, startTime)
     }
   }
 
@@ -1276,12 +1259,7 @@ export class RequestForwarder {
         providerSessionId: sessionId,
       }
     } catch (error) {
-      const latency = Date.now() - startTime
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-        latency,
-      }
+      return this.buildErrorResult(error, startTime)
     }
   }
 

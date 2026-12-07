@@ -164,6 +164,37 @@ export class ProviderManager {
   }
 
   /**
+   * Update single provider health check status without spamming update logs
+   */
+  static updateStatus(
+    id: string,
+    status: Provider['status'],
+    lastStatusCheck: number = Date.now()
+  ): void {
+    this.updateStatuses([{ id, status, lastStatusCheck }])
+  }
+
+  /**
+   * Batch update provider health check statuses.
+   * Only persists and logs when a provider's status actually transitions.
+   */
+  static updateStatuses(
+    updates: Array<{ id: string; status: Provider['status']; lastStatusCheck?: number }>
+  ): void {
+    const changed = storeManager.updateProviderStatuses(updates)
+    for (const { provider, previousStatus } of changed) {
+      const level = provider.status === 'offline' ? 'warn' : 'info'
+      storeManager.addLog(
+        level,
+        `Provider status changed: ${provider.name} (${previousStatus || 'unknown'} -> ${provider.status || 'unknown'})`,
+        {
+          providerId: provider.id,
+        }
+      )
+    }
+  }
+
+  /**
    * Delete Provider
    * @param id Provider ID
    * @returns Whether deletion was successful

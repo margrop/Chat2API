@@ -206,11 +206,10 @@ export class DeepSeekAdapter extends BaseOAuthAdapter {
         validateStatus: () => true,
       })
       
-      if (response.status !== 200 || !response.data?.biz_data?.token) {
+      const newToken = response.data?.data?.biz_data?.token || response.data?.biz_data?.token
+      if (response.status !== 200 || !newToken) {
         return null
       }
-      
-      const newToken = response.data.biz_data.token
       
       return {
         type: 'access',

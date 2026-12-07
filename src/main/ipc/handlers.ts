@@ -300,11 +300,8 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
 
     const result = await ProviderChecker.checkProviderStatus(provider)
     
-    // Save status to provider
-    ProviderManager.update(providerId, {
-      status: result.status,
-      lastStatusCheck: Date.now(),
-    })
+    // Save status only when status changes (avoids periodic log spam and redundant disk writes)
+    ProviderManager.updateStatus(providerId, result.status, Date.now())
     
     return result
   })
@@ -312,19 +309,21 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
   ipcMain.handle(IpcChannels.PROVIDERS_CHECK_ALL_STATUS, async (): Promise<Record<string, ProviderCheckResult>> => {
     const providers = ProviderManager.getAll()
     const results: Record<string, ProviderCheckResult> = {}
+    const statusUpdates: Array<{ id: string; status: Provider['status']; lastStatusCheck: number }> = []
     
     await Promise.all(
       providers.map(async (provider) => {
         const result = await ProviderChecker.checkProviderStatus(provider)
         results[provider.id] = result
-        
-        // Save status to provider
-        ProviderManager.update(provider.id, {
+        statusUpdates.push({
+          id: provider.id,
           status: result.status,
           lastStatusCheck: Date.now(),
         })
       })
     )
+
+    ProviderManager.updateStatuses(statusUpdates)
     
     return results
   })

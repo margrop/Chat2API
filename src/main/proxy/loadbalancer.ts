@@ -18,11 +18,16 @@ export class LoadBalancer {
 
   /**
    * Mark account as failed
+   * @param accountId Account ID
+   * @param immediate When true (e.g. auth failure), immediately enter cooldown
    */
-  markAccountFailed(accountId: string): void {
+  markAccountFailed(accountId: string, immediate: boolean = false): void {
     const current = this.failedAccounts.get(accountId) || { count: 0, lastFailTime: 0 }
+    const nextCount = immediate
+      ? Math.max(current.count + 1, LoadBalancer.FAIL_THRESHOLD)
+      : current.count + 1
     this.failedAccounts.set(accountId, {
-      count: current.count + 1,
+      count: nextCount,
       lastFailTime: Date.now(),
     })
   }
@@ -60,9 +65,15 @@ export class LoadBalancer {
     model: string,
     strategy: LoadBalanceStrategy = 'round-robin',
     preferredProviderId?: string,
-    preferredAccountId?: string
+    preferredAccountId?: string,
+    excludeAccountIds?: ReadonlySet<string>
   ): AccountSelection | null {
-    const candidates = this.getAvailableAccounts(model, preferredProviderId, strategy === 'failover')
+    const candidates = this.getAvailableAccounts(
+      model,
+      preferredProviderId,
+      strategy === 'failover',
+      excludeAccountIds
+    )
 
     if (candidates.length === 0) {
       return null
@@ -75,15 +86,18 @@ export class LoadBalancer {
       }
     }
 
-    if (strategy === 'fill-first') {
-      return this.selectFillFirst(candidates)
-    }
-
     if (strategy === 'failover') {
       return this.selectFailover(candidates)
     }
 
-    return this.selectRoundRobin(candidates)
+    const healthyCandidates = candidates.filter(c => !this.isAccountInFailure(c.account.id))
+    const pool = healthyCandidates.length > 0 ? healthyCandidates : candidates
+
+    if (strategy === 'fill-first') {
+      return this.selectFillFirst(pool)
+    }
+
+    return this.selectRoundRobin(pool)
   }
 
   /**
@@ -92,7 +106,8 @@ export class LoadBalancer {
   private getAvailableAccounts(
     model: string,
     preferredProviderId?: string,
-    excludeFailed: boolean = false
+    excludeFailed: boolean = false,
+    excludeAccountIds?: ReadonlySet<string>
   ): AccountSelection[] {
     const providers = storeManager.getProviders().filter(p => p.enabled)
     const candidates: AccountSelection[] = []
@@ -108,12 +123,12 @@ export class LoadBalancer {
 
       const accounts = storeManager.getAccountsByProviderId(provider.id, true)
         .filter(account => this.isAccountAvailable(account))
+        .filter(account => !excludeAccountIds || !excludeAccountIds.has(account.id))
         .filter(account => !excludeFailed || !this.isAccountInFailure(account.id))
 
       console.log(`[LoadBalancer] Provider ${provider.name} (${provider.id}) has ${accounts.length} available accounts`)
 
       for (const account of accounts) {
-        console.log(`[LoadBalancer] Account ${account.name} (${account.id}) Token: ${(account.credentials.token || '').substring(0, 20)}...`)
         candidates.push({
           account,
           provider,
@@ -283,7 +298,7 @@ export class LoadBalancer {
       return this.selectRoundRobin(healthyCandidates)
     }
 
-    const sortedCandidates = candidates.sort((a, b) => {
+    const sortedCandidates = [...candidates].sort((a, b) => {
       const failureA = this.failedAccounts.get(a.account.id)
       const failureB = this.failedAccounts.get(b.account.id)
 

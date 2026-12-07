@@ -18,6 +18,9 @@ import {
   transformResponseToAnthropic,
   transformChunkToAnthropic
 } from '../utils/toolFormatConverter'
+import { isAuthFailure } from '../utils/errorClassification'
+
+const MAX_ACCOUNT_FAILOVER_ATTEMPTS = 5
 
 const router = new Router({ prefix: '/v1/chat' })
 
@@ -143,11 +146,13 @@ router.post('/completions', async (ctx: Context) => {
   const preferredProviderId = modelMapper.getPreferredProvider(request.model)
   const preferredAccountId = modelMapper.getPreferredAccount(request.model)
 
-  const selection = loadBalancer.selectAccount(
+  const attemptedAccountIds = new Set<string>()
+  let selection = loadBalancer.selectAccount(
     request.model,
     config.loadBalanceStrategy,
     preferredProviderId,
-    preferredAccountId
+    preferredAccountId,
+    attemptedAccountIds
   )
 
   if (!selection) {
@@ -163,50 +168,105 @@ router.post('/completions', async (ctx: Context) => {
     return
   }
 
-  const { account, provider, actualModel } = selection
-
-  const context: ProxyContext = {
-    requestId,
-    providerId: provider.id,
-    accountId: account.id,
-    model: request.model,
-    actualModel,
-    startTime,
-    isStream: request.stream || false,
-    clientIP,
-  }
-
-  proxyStatusManager.recordRequestStart(request.model, provider.id, account.id)
+  let account = selection.account
+  let provider = selection.provider
+  let actualModel = selection.actualModel
 
   try {
-    const result = await requestForwarder.forwardChatCompletion(
-      request,
-      account,
-      provider,
-      actualModel,
-      context
-    )
+    let result: Awaited<ReturnType<typeof requestForwarder.forwardChatCompletion>> | null = null
 
-    const latency = Date.now() - startTime
+    for (let failoverAttempt = 0; failoverAttempt < MAX_ACCOUNT_FAILOVER_ATTEMPTS; failoverAttempt++) {
+      account = selection.account
+      provider = selection.provider
+      actualModel = selection.actualModel
+      attemptedAccountIds.add(account.id)
 
-    if (!result.success) {
-      proxyStatusManager.recordRequestFailure(latency)
+      const context: ProxyContext = {
+        requestId,
+        providerId: provider.id,
+        accountId: account.id,
+        model: request.model,
+        actualModel,
+        startTime,
+        isStream: request.stream || false,
+        clientIP,
+      }
 
-      if (result.status && result.status >= 400 && result.status !== 429) {
+      proxyStatusManager.recordRequestStart(request.model, provider.id, account.id)
+
+      result = await requestForwarder.forwardChatCompletion(
+        request,
+        account,
+        provider,
+        actualModel,
+        context
+      )
+
+      if (result.success) {
+        break
+      }
+
+      const authFailed = isAuthFailure(result.status, result.error)
+      if (authFailed) {
+        loadBalancer.markAccountFailed(account.id, true)
+        storeManager.updateAccount(account.id, {
+          status: 'expired',
+          errorMessage: result.error || 'Authorization Failed',
+        })
+      } else if (result.status && result.status >= 400 && result.status !== 429) {
         loadBalancer.markAccountFailed(account.id)
       }
 
-      ctx.status = result.status || 500
+      const canFailover =
+        failoverAttempt < MAX_ACCOUNT_FAILOVER_ATTEMPTS - 1 &&
+        (authFailed || !result.status || result.status === 429 || result.status >= 500)
+
+      if (!canFailover) {
+        break
+      }
+
+      const nextSelection = loadBalancer.selectAccount(
+        request.model,
+        config.loadBalanceStrategy,
+        preferredProviderId,
+        undefined,
+        attemptedAccountIds
+      )
+
+      if (!nextSelection) {
+        break
+      }
+
+      storeManager.addLog('warn', `Account failed (${result.error}), failing over to next account`, {
+        requestId,
+        providerId: provider.id,
+        accountId: account.id,
+        model: request.model,
+        latency: Date.now() - startTime,
+      })
+
+      selection = nextSelection
+    }
+
+    const latency = Date.now() - startTime
+
+    if (!result || !result.success) {
+      const errorStatus = result?.status || 500
+      const errorMessage = result?.error || 'Request failed'
+
+      proxyStatusManager.recordRequestFailure(latency)
+
+      ctx.status = errorStatus
       ctx.body = {
         error: {
-          message: result.error || 'Request failed',
-          type: 'api_error',
+          message: errorMessage,
+          type: errorStatus === 401 || errorStatus === 403 ? 'authentication_error' : 'api_error',
           param: null,
-          code: null,
+          code: errorStatus === 401 || errorStatus === 403 ? 'invalid_account_credentials' : null,
         },
       }
 
-      storeManager.addLog('error', `Request failed: ${result.error}`, {
+      storeManager.addLog('error', `Request failed: ${errorMessage}`, {
         requestId,
         providerId: provider.id,
         accountId: account.id,
@@ -217,16 +277,16 @@ router.post('/completions', async (ctx: Context) => {
       const userInput = extractUserInput(request.messages)
       const errorResponseBody = JSON.stringify({
         error: {
-          message: result.error || 'Request failed',
-          type: 'api_error',
+          message: errorMessage,
+          type: errorStatus === 401 || errorStatus === 403 ? 'authentication_error' : 'api_error',
           param: null,
-          code: null,
+          code: errorStatus === 401 || errorStatus === 403 ? 'invalid_account_credentials' : null,
         },
       })
       storeManager.addRequestLog({
         timestamp: startTime,
         status: 'error',
-        statusCode: result.status || 500,
+        statusCode: errorStatus,
         method: 'POST',
         url: '/v1/chat/completions',
         model: request.model,
@@ -239,11 +299,11 @@ router.post('/completions', async (ctx: Context) => {
         userInput,
         webSearch: request.web_search,
         reasoningEffort: request.reasoning_effort,
-        responseStatus: result.status || 500,
+        responseStatus: errorStatus,
         responseBody: errorResponseBody,
         latency,
         isStream: request.stream || false,
-        errorMessage: result.error,
+        errorMessage,
       })
 
       storeManager.recordRequestInStats(false, latency, request.model, provider.id, account.id)

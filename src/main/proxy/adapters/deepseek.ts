@@ -11,6 +11,7 @@ import { getDeepSeekHash } from '../../lib/challenge'
 import type { Account, Provider } from '../../store/types'
 import { resolveDeepSeekChatOptions } from './providerModelOptions'
 import { getProviderToolProfile } from '../toolCalling/providerProfiles'
+import { createAuthError, isAuthFailure } from '../utils/errorClassification'
 
 const DEEPSEEK_API_BASE = 'https://chat.deepseek.com/api'
 
@@ -85,12 +86,13 @@ function generateRandomString(length: number, charset: string = 'alphanumeric'):
   return result
 }
 
-function uuid(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+function uuid(withHyphens: boolean = true): string {
+  const generated = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0
     const v = c === 'x' ? r : (r & 0x3) | 0x8
     return v.toString(16)
   })
+  return withHyphens ? generated : generated.replace(/-/g, '')
 }
 
 function generateCookie(): string {
@@ -110,14 +112,12 @@ export class DeepSeekAdapter {
   constructor(provider: Provider, account: Account) {
     this.provider = provider
     this.account = account
-    console.log('[DeepSeek] Account credentials:', JSON.stringify(account.credentials, null, 2))
     this.token = account.credentials.token || account.credentials.apiKey || account.credentials.refreshToken || ''
-    console.log('[DeepSeek] Using token:', this.token.substring(0, 20) + '...')
   }
 
   private async acquireToken(): Promise<string> {
     if (!this.token) {
-      throw new Error('DeepSeek Token not configured, please add Token in account settings')
+      throw createAuthError('DeepSeek Token not configured, please add Token in account settings', 401)
     }
 
     const cached = tokenCache.get(this.token)
@@ -139,7 +139,8 @@ export class DeepSeekAdapter {
     console.log('[DeepSeek] Token response status:', result.status)
     
     if (result.status === 401 || result.status === 403) {
-      throw new Error(`Token invalid or expired, please get a new Token`)
+      tokenCache.delete(this.token)
+      throw createAuthError('Token invalid or expired, please get a new Token', result.status)
     }
 
     if (result.status !== 200) {
@@ -149,9 +150,10 @@ export class DeepSeekAdapter {
     // Response structure: { code: 0, data: { biz_code: 0, biz_data: { token: "..." } } }
     const bizData = result.data?.data?.biz_data || result.data?.biz_data
     if (!bizData?.token) {
+      tokenCache.delete(this.token)
       const errorMsg = result.data?.msg || result.data?.data?.biz_msg || 'Unknown error'
       console.log('[DeepSeek] Token response data:', JSON.stringify(result.data, null, 2))
-      throw new Error(`Failed to acquire token: ${errorMsg}`)
+      throw createAuthError(`Failed to acquire token: ${errorMsg}`, 401)
     }
 
     const accessToken = bizData.token
@@ -192,7 +194,13 @@ export class DeepSeekAdapter {
     // Response structure: { code: 0, data: { biz_code: 0, biz_data: { id: "..." } } }
     const bizData = result.data?.data?.biz_data || result.data?.biz_data
     if (result.status !== 200 || !bizData?.chat_session?.id) {
-      throw new Error(`Failed to create session: ${result.data?.msg || result.data?.data?.biz_msg || result.status}`)
+      const errorDetail = result.data?.msg || result.data?.data?.biz_msg || result.status
+      const message = `Failed to create session: ${errorDetail}`
+      if (isAuthFailure(result.status, String(errorDetail))) {
+        tokenCache.delete(this.token)
+        throw createAuthError(message, result.status === 403 ? 403 : 401)
+      }
+      throw new Error(message)
     }
 
     const sessionId = bizData?.chat_session?.id
@@ -251,7 +259,13 @@ export class DeepSeekAdapter {
     // Response structure: { code: 0, data: { biz_code: 0, biz_data: { challenge: {...} } } }
     const bizData = result.data?.data?.biz_data || result.data?.biz_data
     if (result.status !== 200 || !bizData?.challenge) {
-      throw new Error(`Failed to get challenge: ${result.data?.msg || result.data?.data?.biz_msg || result.status}`)
+      const errorDetail = result.data?.msg || result.data?.data?.biz_msg || result.status
+      const message = `Failed to get challenge: ${errorDetail}`
+      if (isAuthFailure(result.status, String(errorDetail))) {
+        tokenCache.delete(this.token)
+        throw createAuthError(message, result.status === 403 ? 403 : 401)
+      }
+      throw new Error(message)
     }
 
     return bizData.challenge

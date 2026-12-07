@@ -518,14 +518,62 @@ class StoreManager {
       return null
     }
     
-    providers[index] = {
+    const updatedProvider: Provider = {
       ...providers[index],
       ...updates,
       updatedAt: Date.now(),
     }
+    const nextProviders = providers.map((p: Provider, i: number) =>
+      i === index ? updatedProvider : p
+    )
     
-    this.store!.set('providers', providers)
-    return providers[index]
+    this.store!.set('providers', nextProviders)
+    return updatedProvider
+  }
+
+  /**
+   * Batch update provider statuses without unnecessary disk writes when status is unchanged
+   * Returns only the providers whose status actually transitioned
+   */
+  updateProviderStatuses(
+    updates: Array<{ id: string; status: Provider['status']; lastStatusCheck?: number }>
+  ): Array<{ provider: Provider; previousStatus: Provider['status'] }> {
+    this.ensureInitialized()
+    if (updates.length === 0) {
+      return []
+    }
+
+    const providers = (this.store!.get('providers') as Provider[]) || []
+    const updateMap = new Map(updates.map((u) => [u.id, u]))
+    const changed: Array<{ provider: Provider; previousStatus: Provider['status'] }> = []
+    let hasChanges = false
+
+    const nextProviders = providers.map((provider: Provider) => {
+      const update = updateMap.get(provider.id)
+      if (!update || provider.status === update.status) {
+        return provider
+      }
+
+      hasChanges = true
+      const now = update.lastStatusCheck ?? Date.now()
+      const updatedProvider: Provider = {
+        ...provider,
+        status: update.status,
+        lastStatusCheck: now,
+        updatedAt: now,
+      }
+      changed.push({
+        provider: updatedProvider,
+        previousStatus: provider.status,
+      })
+      return updatedProvider
+    })
+
+    if (hasChanges) {
+      this.store!.set('providers', nextProviders)
+    }
+
+    return changed
   }
 
   /**
