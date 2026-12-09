@@ -195,13 +195,19 @@ export class GLMAdapter {
    * Remove base64 data header
    */
   private removeBase64Header(url: string): string {
-    return url.replace(/^data:[^;]+;base64,/, '')
+    return url.replace(/^data:[^,]+,/, '')
   }
 
   /**
    * Upload file to GLM
    */
-  private async uploadFile(fileUrl: string): Promise<{ source_id: string; file_url?: string }> {
+  private async uploadFile(fileUrl: string): Promise<{
+    source_id: string
+    file_url?: string
+    image_url?: string
+    width?: number
+    height?: number
+  }> {
     console.log('[GLM] Uploading file:', fileUrl.substring(0, 50) + '...')
     
     let filename: string
@@ -214,14 +220,16 @@ export class GLMAdapter {
       filename = `${uuid()}.${ext}`
       fileData = Buffer.from(this.removeBase64Header(fileUrl), 'base64')
     } else {
-      filename = path.basename(fileUrl.split('?')[0])
       const response = await axios.get(fileUrl, {
         responseType: 'arraybuffer',
         maxContentLength: FILE_MAX_SIZE,
         timeout: 60000,
       })
       fileData = Buffer.from(response.data)
-      mimeType = response.headers['content-type'] || mime.lookup(filename) || 'application/octet-stream'
+      const rawName = path.basename(fileUrl.split('?')[0])
+      mimeType = response.headers['content-type']?.split(';')[0]?.trim() || mime.lookup(rawName) || 'application/octet-stream'
+      const ext = mime.extension(mimeType) || 'bin'
+      filename = rawName && rawName.includes('.') ? rawName : `${uuid()}.${ext}`
     }
 
     const formData = new FormData()
@@ -231,28 +239,41 @@ export class GLMAdapter {
     })
 
     const token = await this.acquireToken()
+    const sign = generateSign()
+    const { ['Content-Type']: _contentType, Accept: _accept, ...uploadBaseHeaders } = FAKE_HEADERS
     const response = await axios.post(
       `${GLM_API_BASE}/backend-api/assistant/file_upload`,
       formData,
       {
         headers: {
+          ...uploadBaseHeaders,
+          Accept: 'application/json, text/plain, */*',
           Authorization: `Bearer ${token}`,
           Referer: 'https://chatglm.cn/',
-          ...FAKE_HEADERS,
+          'X-Device-Id': uuid(),
+          'X-Request-Id': uuid(),
+          'X-Sign': sign.sign,
+          'X-Timestamp': sign.timestamp,
+          'X-Nonce': sign.nonce,
           ...formData.getHeaders(),
         },
         maxBodyLength: FILE_MAX_SIZE,
+        maxContentLength: FILE_MAX_SIZE,
         timeout: 60000,
         validateStatus: () => true,
       }
     )
 
-    if (response.status !== 200 || !response.data?.result) {
-      throw new Error(`File upload failed: HTTP ${response.status}`)
+    const { status, code, message, result } = response.data || {}
+    const isSuccess = (status === undefined && code === undefined) || status === 0 || code === 0
+    if (response.status !== 200 || !isSuccess || !result) {
+      const detail = message || (typeof response.data === 'string' ? response.data.slice(0, 200) : JSON.stringify(response.data))
+      console.error('[GLM] File upload failed:', response.status, detail)
+      throw new Error(`GLM file upload failed: HTTP ${response.status}${detail ? ` - ${detail}` : ''}`)
     }
 
-    console.log('[GLM] File uploaded successfully:', response.data.result.source_id)
-    return response.data.result
+    console.log('[GLM] File uploaded successfully:', result.source_id || result.file_url || result.image_url)
+    return result
   }
 
   /**
@@ -265,10 +286,24 @@ export class GLMAdapter {
     for (const msg of messages) {
       if (Array.isArray(msg.content)) {
         for (const part of msg.content) {
-          if (part.type === 'image_url' && part.image_url?.url) {
-            imageUrls.push(part.image_url.url)
-          } else if (part.type === 'file' && part.file_url?.url) {
-            fileUrls.push(part.file_url.url)
+          if (part.type === 'image_url') {
+            const url = typeof part.image_url === 'string' ? part.image_url : part.image_url?.url
+            if (url) {
+              imageUrls.push(url)
+            }
+          } else if (part.type === 'input_image') {
+            const url = typeof part.image_url === 'string' ? part.image_url : part.image_url?.url
+            if (url) {
+              imageUrls.push(url)
+            }
+          } else if (part.type === 'image' && part.source?.type === 'base64' && part.source?.data) {
+            const mediaType = part.source.media_type || 'image/png'
+            imageUrls.push(`data:${mediaType};base64,${part.source.data}`)
+          } else if (part.type === 'file') {
+            const url = typeof part.file_url === 'string' ? part.file_url : part.file_url?.url
+            if (url) {
+              fileUrls.push(url)
+            }
           }
         }
       }
@@ -297,13 +332,16 @@ export class GLMAdapter {
       })
     }
 
-    // Add image references
-    for (const imageRef of imageRefs) {
+    // Add image references (ChatGLM native multimodal format: { type: 'image', image: [...] })
+    if (imageRefs.length > 0) {
       content.push({
-        type: 'image_url',
-        image_url: {
-          url: imageRef.image_url || imageRef.source_id,
-        },
+        type: 'image',
+        image: imageRefs.map((imageRef) => ({
+          source_id: imageRef.source_id,
+          image_url: imageRef.image_url,
+          width: imageRef.width ?? 0,
+          height: imageRef.height ?? 0,
+        })),
       })
     }
 
@@ -460,30 +498,26 @@ GLM STRICT RULES:
 
     // Upload files
     for (const fileUrl of fileUrls) {
-      try {
-        const result = await this.uploadFile(fileUrl)
-        refs.push({
-          source_id: result.source_id,
-          file_url: result.file_url || fileUrl,
-        })
-      } catch (error) {
-        console.error('[GLM] Failed to upload file:', error)
-      }
+      const result = await this.uploadFile(fileUrl)
+      refs.push({
+        source_id: result.source_id,
+        file_url: result.file_url || fileUrl,
+      })
     }
 
     // Upload images
     for (const imageUrl of imageUrls) {
-      try {
-        const result = await this.uploadFile(imageUrl)
-        refs.push({
-          source_id: result.source_id,
-          image_url: result.file_url || imageUrl,
-          width: 0,
-          height: 0,
-        })
-      } catch (error) {
-        console.error('[GLM] Failed to upload image:', error)
+      const result = await this.uploadFile(imageUrl)
+      const resolvedImageUrl = result.image_url || result.file_url || result.source_id
+      if (!resolvedImageUrl) {
+        throw new Error(`GLM image upload returned no image reference: ${JSON.stringify(result)}`)
       }
+      refs.push({
+        source_id: result.source_id,
+        image_url: resolvedImageUrl,
+        width: result.width ?? 0,
+        height: result.height ?? 0,
+      })
     }
 
     const preparedMessages = this.messagesToPrompt(messages, refs, toolsPrompt, false)
