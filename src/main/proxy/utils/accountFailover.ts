@@ -57,7 +57,9 @@ export async function executeWithAccountFailover(
       clientIP: params.clientIP,
     }
 
-    proxyStatusManager.recordRequestStart(params.request.model, provider.id, account.id)
+    if (attempt === 0) {
+      proxyStatusManager.recordRequestStart(params.request.model, provider.id, account.id)
+    }
 
     result = await requestForwarder.forwardChatCompletion(
       params.request,

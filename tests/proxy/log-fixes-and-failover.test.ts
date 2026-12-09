@@ -136,8 +136,15 @@ test('forwarder preserves error status on failure and extracts stream error bodi
   assert.match(completionsRouteSource, /executeWithAccountFailover\(/)
   assert.match(completionsRouteSource, /if \(result\.skipTransform\)/)
   assert.match(failoverSource, /MAX_ACCOUNT_FAILOVER_ATTEMPTS/)
+  assert.match(failoverSource, /if \(attempt === 0\) \{\s*proxyStatusManager\.recordRequestStart\(/)
   assert.match(failoverSource, /status:\s*'expired'/)
   assert.match(failoverSource, /loadBalancer\.markAccountFailed\(account\.id, true\)/)
+})
+
+test('renderer CSS avoids continuous infinite background animations that spike GPU CPU', () => {
+  const indexCss = readFileSync(resolve('src/renderer/src/index.css'), 'utf8')
+  assert.doesNotMatch(indexCss, /animation:\s*float\s+/)
+  assert.doesNotMatch(indexCss, /\.status-dot-online\s*\{[^}]*animation:\s*pulse/)
 })
 
 test('provider checker guards empty credentials, supports Z.ai, and wires tray toggle handler', () => {

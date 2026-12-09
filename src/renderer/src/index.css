@@ -246,9 +246,7 @@ body {
   content: "";
   position: absolute;
   border-radius: 50%;
-  filter: blur(80px);
   opacity: 0.6;
-  animation: float 25s ease-in-out infinite;
 }
 
 .bokeh-bg::before {
@@ -269,7 +267,6 @@ body {
 .bokeh-blob {
   position: absolute;
   border-radius: 50%;
-  filter: blur(100px);
   opacity: 0.5;
 }
 
@@ -278,7 +275,6 @@ body {
   height: 350px;
   top: 40%;
   left: 25%;
-  animation: float 30s ease-in-out infinite reverse;
 }
 
 .bokeh-blob-2 {
@@ -286,8 +282,6 @@ body {
   height: 280px;
   bottom: 25%;
   right: 20%;
-  animation: float 22s ease-in-out infinite;
-  animation-delay: -8s;
 }
 
 @keyframes float {
@@ -567,7 +561,6 @@ body {
 .status-dot-online {
   background: var(--success);
   box-shadow: 0 0 8px var(--success);
-  animation: pulse 2.5s ease-in-out infinite;
 }
 
 .status-dot-offline {
