@@ -6,7 +6,7 @@ Chat2API 是一个多平台 AI 服务统一管理工具，通过利用官方 Web
 
 ### 核心功能
 - OpenAI 兼容 API：提供标准的 OpenAI 兼容 API 端点，实现无缝集成
-- 多提供商支持：连接 DeepSeek、GLM、Kimi、MiniMax、Perplexity、Qwen、Z.ai 等
+- 多提供商支持：连接 DeepSeek、GLM、Kimi、MiniMax、Mimo、Perplexity、Qwen、Qwen AI、Z.ai 等 9 大内置渠道及自定义提供商
 - 上下文管理：智能对话上下文管理，支持滑动窗口、令牌限制和摘要策略
 - 函数调用支持：通过提示工程实现所有模型的通用工具调用能力，兼容 Cherry Studio、Kilo Code 等客户端
 - 模型映射：灵活的模型名称映射，支持通配符和首选提供商/账户选择
@@ -36,8 +36,11 @@ Chat2API/
 │   │   ├── ipc/                # IPC 处理器
 │   │   ├── store/              # 数据存储
 │   │   ├── oauth/              # OAuth 认证
-│   │   ├── providers/          # 提供商管理
-│   │   └── utils/              # 工具函数
+│   │   ├── providers/          # 提供商管理（含内置 9 大渠道与健康检查）
+│   │   ├── requestLogs/        # 请求日志持久化与敏感信息脱敏
+│   │   ├── appLogs/            # 应用运行日志管理
+│   │   ├── updater/            # 应用内自动更新管理 (electron-updater)
+│   │   └── window/             # 窗口生命周期管理
 │   ├── preload/                # 上下文桥接
 │   └── renderer/               # React 前端
 │       ├── components/         # UI 组件
@@ -59,11 +62,11 @@ Chat2API/
 - 异常处理
 
 #### 3.1.2 代理服务 (src/main/proxy/)
-- 提供 OpenAI 兼容的 API 端点
-- 管理请求路由和转发
-- 实现负载均衡策略
-- 模型映射和转换
-- 会话管理
+- 提供 OpenAI 兼容的 API 端点（`/v1/chat/completions`、`/v1/completions`、`/v1/models`）
+- 管理 API 路由（`/v0/management/*`）与时序安全密钥鉴权（`managementAuth.ts`）
+- 统一工具调用引擎（`toolCalling/ToolCallingEngine.ts`）与流式工具解析器（`ToolStreamParser.ts`）
+- 请求路由、多账号故障转移（`utils/accountFailover.ts`）与负载均衡策略
+- 模型映射、上下文裁剪管理（`services/contextManagementService.ts`）与会话管理
 
 #### 3.1.3 数据存储 (src/main/store/)
 - 管理应用配置
@@ -206,8 +209,10 @@ npm run dev:win
 
 ### 6.2 生产构建
 
-#### 6.2.1 构建应用
+#### 6.2.1 类型检查与构建应用
 ```bash
+npm run typecheck          # 全量 TypeScript 类型检查（主进程 + 渲染进程）
+npm run check:source-artifacts # 检查源码目录残留产物
 npm run build              # 构建应用
 npm run build:mac          # 构建 macOS 版本
 npm run build:win          # 构建 Windows 版本
@@ -240,19 +245,21 @@ npm run start:sandbox
 
 - **端口**：默认 8080，可在设置中修改
 - **路由策略**：轮询（Round Robin）、填充优先（Fill First）、故障转移（Failover）
-- **API 密钥**：可在设置中启用 API 密钥认证
+- **API 密钥与安全加固**：启用 API Key 认证后采用 Fail-Closed 策略（无有效启用密钥时拒绝放行），密钥与 Management API Secret 均采用 `crypto.timingSafeEqual` 恒定时间比对；密钥调用计数通过内存聚合与 5 秒防抖批量落盘，避免每次请求同步写盘。
+- **CORS 支持**：支持 `Authorization`、`X-API-Key`、`X-Management-Secret`、`X-Web-Search`、`X-Reasoning-Effort`、`X-Deep-Research` 等自定义请求头。
 
-### 7.3 提供商配置
+### 7.3 提供商配置（v1.4.1 默认支持模型）
 
-支持的提供商：
-- DeepSeek
-- GLM
-- Kimi
-- MiniMax
-- Perplexity
-- Qwen (CN)
-- Qwen AI (Global)
-- Z.ai
+支持的内置提供商与默认模型：
+- **DeepSeek**：`deepseek-v4.1-flash`、`deepseek-v4-pro`、`deepseek-v4-flash`
+- **GLM (智谱清言)**：`GLM-5.4`、`GLM-5.3`、`GLM-5.2`、`GLM-5.1`
+- **Kimi**：`Kimi-K3.1-Pro`、`Kimi-K3.1-Pro-Highspeed`、`Kimi-K3`、`Kimi-K2.7-Code`、`Kimi-K2.6`
+- **MiniMax**：`MiniMax-M4`、`MiniMax-M3.1-Flash`、`MiniMax-M3`、`MiniMax-M2.7`
+- **Mimo (小米)**：`MiMo-V2.6-Pro`、`MiMo-V2.6`、`MiMo-V2.5-Pro`、`MiMo-V2.5`、`MiMo-V2-Flash`
+- **Perplexity**：默认 Free 模式 `Auto`（适配器内置 Pro/Max 模型映射如 `GPT-6.2-Sol`、`Gemini-4-Neon`、`Claude-Sonnet-5.5`、`Claude-Opus-5.5`、`Kimi-K3`、`GLM-5.3`、`Grok-4.7`）
+- **Qwen (国内版)**：`Qwen4-Max`、`Qwen4-35B-A3B`、`Qwen3.8-Omni-Flash`、`Qwen3.7-Max`、`Qwen3.6`、`Qwen3.5-Flash`、`Qwen3-Max`、`Qwen3-Max-Thinking-Preview`、`Qwen3-Coder`
+- **Qwen AI (国际版)**：`Qwen4-Max`、`Qwen4-35B-A3B`、`Qwen3.8-Omni-Flash`、`Qwen3.7-Max`、`Qwen3.6-Plus`、`Qwen3.6-35B-A3B`、`Qwen3.6-27B`、`Qwen3-Coder`
+- **Z.ai**：`GLM-5.4`、`GLM-5.3`、`GLM-5.2`、`GLM-5.1`、`GLM-5-Turbo`、`GLM-5V-Turbo`、`GLM-5`、`GLM-4.7`（受前端验证码风控限制，暂不可用）
 
 每个提供商需要配置相应的认证信息，如令牌或凭证。
 
@@ -323,6 +330,21 @@ GNU General Public License v3.0。详见 [LICENSE](LICENSE) 文件。
 5. 打开 Pull Request
 
 ## 13. 更新日志
+
+### v1.4.1
+- 修复主进程与渲染进程全量 143 处 TypeScript 编译与类型分叉缺陷，新增 `npm run typecheck` 校验链路
+- 修复 Perplexity Cookie 序列化缺陷、`store/index.ts` 启动引用错误、OAuth 手动配置缺失（`mimo`/`zai`）及前端 `ToolCallingPanel` 状态覆盖问题
+- 安全与高并发加固：API Key 鉴权改为 Fail-Closed、`crypto.timingSafeEqual` 恒定时间比对、补全 CORS 自定义头、API Key 计数 5 秒防抖落盘、空请求体返回标准 400 错误
+- 全面同步 DeepSeek、GLM、Kimi、MiniMax、Mimo、Perplexity、Qwen、Qwen AI、Z.ai 等 9 大内置渠道的最新支持模型列表
+
+### v1.4.0
+- 新增多账号自动故障转移（Failover）、流断开中止与上游流错误提取
+- 修复 GLM 多模态图片上传请求头与签名逻辑，修复故障转移连接计数泄漏与空闲 GPU/CPU 占用
+- 升级统一工具调用引擎（`ToolCallingEngine`）与多协议流式解析
+
+### v1.3.0
+- 新增小米 Mimo 渠道支持与管理 API（`/v0/management/*`）
+- 新增请求日志脱敏与持久化配置
 
 ### v1.2.0
 - Implemented automatic application update feature
