@@ -457,6 +457,55 @@ interface ContextManagementAPI {
   updateConfig: (updates: Partial<ContextManagementConfig>) => Promise<ContextManagementConfig>
 }
 
+export type CheckinStatus =
+  | 'checked-in'
+  | 'already'
+  | 'no-activity'
+  | 'limited'
+  | 'failed'
+  | 'unsupported'
+
+export interface CheckinRecord {
+  accountId: string
+  providerId: string
+  status: CheckinStatus
+  dayKey: string
+  checkedAt: number
+  claimedAmount?: number
+  unit?: string
+  streakDays?: number
+  balance?: number
+  message?: string
+  error?: string
+}
+
+export interface CheckinConfig {
+  enabled: boolean
+  intervalMinutes: number
+  jitterMinutes: number
+  runOnStartup: boolean
+  providerOverrides?: Record<string, boolean>
+}
+
+export interface CheckinSchedulerStatus {
+  enabled: boolean
+  running: boolean
+  ticking: boolean
+  intervalMinutes: number
+  nextTickAt: number | null
+  lastTickAt: number | null
+  supportedProviders: string[]
+}
+
+interface CheckinAPI {
+  getConfig: () => Promise<CheckinConfig>
+  updateConfig: (updates: Partial<CheckinConfig>) => Promise<CheckinConfig>
+  getStatus: () => Promise<CheckinSchedulerStatus>
+  runNow: (options?: { providerId?: string; force?: boolean }) => Promise<any>
+  runAccount: (accountId: string) => Promise<any>
+  onStatusChanged: (callback: (status: CheckinSchedulerStatus) => void) => () => void
+}
+
 interface ToolCallingAPI {
   getStatus: () => Promise<unknown>
   runSmoke: (input: { clientAdapterId: string }) => Promise<{ success: boolean; data?: unknown; error?: { message?: string } }>
@@ -478,6 +527,7 @@ interface ElectronAPI {
   managementApi: ManagementApiAPI
   contextManagement: ContextManagementAPI
   toolCalling: ToolCallingAPI
+  checkin: CheckinAPI
   tray: TrayAPI
   on: (channel: string, callback: (...args: unknown[]) => void) => () => void
   send: (channel: string, ...args: unknown[]) => void

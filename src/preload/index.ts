@@ -15,6 +15,8 @@ import type {
   SystemPrompt,
   PromptType,
   EffectiveModel,
+  CheckinConfig,
+  CheckinSchedulerStatus,
 } from '../shared/types'
 
 const proxyAPI = {
@@ -673,6 +675,29 @@ const toolCallingAPI = {
   },
 }
 
+const checkinAPI = {
+  getConfig: (): Promise<CheckinConfig> =>
+    ipcRenderer.invoke(IpcChannels.CHECKIN_GET_CONFIG),
+
+  updateConfig: (updates: Partial<CheckinConfig>): Promise<CheckinConfig> =>
+    ipcRenderer.invoke(IpcChannels.CHECKIN_UPDATE_CONFIG, updates),
+
+  getStatus: (): Promise<CheckinSchedulerStatus> =>
+    ipcRenderer.invoke(IpcChannels.CHECKIN_GET_STATUS),
+
+  runNow: (options?: { providerId?: string; force?: boolean }): Promise<any> =>
+    ipcRenderer.invoke(IpcChannels.CHECKIN_RUN_NOW, options),
+
+  runAccount: (accountId: string): Promise<any> =>
+    ipcRenderer.invoke(IpcChannels.CHECKIN_RUN_ACCOUNT, accountId),
+
+  onStatusChanged: (callback: (status: CheckinSchedulerStatus) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, status: CheckinSchedulerStatus) => callback(status)
+    ipcRenderer.on(IpcChannels.CHECKIN_STATUS_CHANGED, handler)
+    return () => ipcRenderer.removeListener(IpcChannels.CHECKIN_STATUS_CHANGED, handler)
+  },
+}
+
 const trayAPI = {
   openDashboard: (): void => 
     ipcRenderer.send('tray:open-dashboard'),
@@ -700,6 +725,7 @@ const electronAPI = {
   managementApi: managementApiAPI,
   contextManagement: contextManagementAPI,
   toolCalling: toolCallingAPI,
+  checkin: checkinAPI,
   tray: trayAPI,
   
   on: (channel: string, callback: (...args: unknown[]) => void) => {

@@ -3,7 +3,7 @@
  * Defines core data structures for accounts, providers, and configuration
  */
 
-import type { ProviderStatus } from '../../shared/types'
+import type { ProviderStatus, CheckinConfig, CheckinRecord, CheckinStatus, CheckinSchedulerStatus } from '../../shared/types'
 import type { LegacyToolPromptConfig, ToolCallingConfig } from '../../shared/toolCalling.ts'
 import { DEFAULT_TOOL_CALLING_CONFIG } from '../../shared/toolCalling.ts'
 
@@ -117,6 +117,8 @@ export interface Account {
   todayUsed?: number
   /** Last status check time */
   lastStatusCheck?: number
+  /** Latest auto check-in record */
+  lastCheckin?: CheckinRecord
 }
 
 /**
@@ -223,8 +225,19 @@ export interface AppConfig {
   managementApi: ManagementApiConfig
   /** Context management configuration */
   contextManagement: ContextManagementConfig
+  /** Auto check-in configuration */
+  checkinConfig?: CheckinConfig
   /** UI language */
   language?: 'zh-CN' | 'en-US'
+}
+
+export type { CheckinConfig, CheckinRecord, CheckinStatus, CheckinSchedulerStatus }
+
+export const DEFAULT_CHECKIN_CONFIG: CheckinConfig = {
+  enabled: true,
+  intervalMinutes: 120,
+  jitterMinutes: 10,
+  runOnStartup: true,
 }
 
 /**
@@ -836,6 +849,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   toolPromptConfig: undefined,
   managementApi: DEFAULT_MANAGEMENT_API_CONFIG,
   contextManagement: DEFAULT_CONTEXT_MANAGEMENT_CONFIG,
+  checkinConfig: DEFAULT_CHECKIN_CONFIG,
 }
 
 /**

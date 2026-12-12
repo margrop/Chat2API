@@ -7,7 +7,64 @@ export type ProviderStatus = 'online' | 'offline' | 'unknown'
 export type ProviderType = 'builtin' | 'custom'
 
 // Provider vendor type (for OAuth adapters)
-export type ProviderVendor = 'deepseek' | 'glm' | 'kimi' | 'mimo' | 'minimax' | 'qwen' | 'qwen-ai' | 'zai' | 'perplexity' | 'custom'
+export type ProviderVendor =
+  | 'deepseek'
+  | 'glm'
+  | 'kimi'
+  | 'mimo'
+  | 'minimax'
+  | 'qwen'
+  | 'qwen-ai'
+  | 'zai'
+  | 'perplexity'
+  | 'modelscope'
+  | 'longcat'
+  | 'quwork'
+  | 'workbuddy'
+  | 'trae'
+  | 'qoder'
+  | 'doubao'
+  | 'custom'
+
+export type CheckinStatus =
+  | 'checked-in'
+  | 'already'
+  | 'no-activity'
+  | 'limited'
+  | 'failed'
+  | 'unsupported'
+
+export interface CheckinRecord {
+  accountId: string
+  providerId: string
+  status: CheckinStatus
+  dayKey: string
+  checkedAt: number
+  claimedAmount?: number
+  unit?: string
+  streakDays?: number
+  balance?: number
+  message?: string
+  error?: string
+}
+
+export interface CheckinConfig {
+  enabled: boolean
+  intervalMinutes: number
+  jitterMinutes: number
+  runOnStartup: boolean
+  providerOverrides?: Record<string, boolean>
+}
+
+export interface CheckinSchedulerStatus {
+  enabled: boolean
+  running: boolean
+  ticking: boolean
+  intervalMinutes: number
+  nextTickAt: number | null
+  lastTickAt: number | null
+  supportedProviders: string[]
+}
 
 export type AuthType = 
   | 'oauth' 
@@ -51,6 +108,7 @@ export interface Account {
   requestCount?: number
   dailyLimit?: number
   todayUsed?: number
+  lastCheckin?: CheckinRecord
 }
 
 export interface Provider {
@@ -165,6 +223,7 @@ export interface AppConfig {
   toolPromptConfig?: LegacyToolPromptConfig
   managementApi: ManagementApiConfig
   contextManagement?: ContextManagementConfig
+  checkinConfig?: CheckinConfig
   language?: 'zh-CN' | 'en-US'
 }
 

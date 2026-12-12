@@ -33,6 +33,13 @@ import perplexityIcon from '@/assets/providers/perplexity.svg'
 import qwenIcon from '@/assets/providers/qwen.svg'
 import zaiIcon from '@/assets/providers/zai.svg'
 import mimoIcon from '@/assets/providers/mimo.svg'
+import modelscopeIcon from '@/assets/providers/modelscope.svg'
+import longcatIcon from '@/assets/providers/longcat.svg'
+import quworkIcon from '@/assets/providers/quwork.svg'
+import workbuddyIcon from '@/assets/providers/workbuddy.svg'
+import traeIcon from '@/assets/providers/trae.svg'
+import qoderIcon from '@/assets/providers/qoder.svg'
+import doubaoIcon from '@/assets/providers/doubao.svg'
 
 const providerIcons: Record<string, string> = {
   deepseek: deepseekIcon,
@@ -44,6 +51,13 @@ const providerIcons: Record<string, string> = {
   qwen: qwenIcon,
   'qwen-ai': qwenIcon,
   zai: zaiIcon,
+  modelscope: modelscopeIcon,
+  longcat: longcatIcon,
+  quwork: quworkIcon,
+  workbuddy: workbuddyIcon,
+  trae: traeIcon,
+  qoder: qoderIcon,
+  doubao: doubaoIcon,
 }
 
 interface ProviderCardProps {

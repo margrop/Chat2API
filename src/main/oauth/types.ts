@@ -228,4 +228,74 @@ export const MANUAL_TOKEN_CONFIGS: Record<ProviderType, ManualTokenConfig[]> = {
       helpUrl: 'https://chat.z.ai',
     },
   ],
+  modelscope: [
+    {
+      providerType: 'modelscope',
+      tokenType: 'token',
+      label: 'ModelScope API Token',
+      placeholder: 'ms-...',
+      description: 'Generate an API-Inference token from modelscope.cn/my/myaccesstoken',
+      helpUrl: 'https://modelscope.cn/my/myaccesstoken',
+    },
+  ],
+  longcat: [
+    {
+      providerType: 'longcat',
+      tokenType: 'token',
+      label: 'LongCat API Key',
+      placeholder: 'ak_...',
+      description: 'Obtain an API key from longcat.chat/platform/api_keys',
+      helpUrl: 'https://longcat.chat',
+    },
+  ],
+  quwork: [
+    {
+      providerType: 'quwork',
+      tokenType: 'token',
+      label: 'QuWork LLM Token',
+      placeholder: 'sk-...',
+      description: 'Enter QuWork inference token (sk-...) and optional account token for daily check-in',
+      helpUrl: 'https://quwork.cn',
+    },
+  ],
+  workbuddy: [
+    {
+      providerType: 'workbuddy',
+      tokenType: 'jwt',
+      label: 'WorkBuddy JWT Token',
+      placeholder: 'eyJ...',
+      description: 'Keycloak JWT access token from WorkBuddy / Tencent CodeBuddy',
+      helpUrl: 'https://www.codebuddy.cn',
+    },
+  ],
+  trae: [
+    {
+      providerType: 'trae',
+      tokenType: 'jwt',
+      label: 'Trae Cloud-IDE-JWT',
+      placeholder: 'eyJ...',
+      description: 'Cloud-IDE-JWT token from Trae CN client storage.json',
+      helpUrl: 'https://www.trae.cn',
+    },
+  ],
+  qoder: [
+    {
+      providerType: 'qoder',
+      tokenType: 'token',
+      label: 'Qoder PAT / Job Token',
+      placeholder: 'pt-... or jt-...',
+      description: 'Personal Access Token (pt-...) or short-lived job token from Qoder',
+      helpUrl: 'https://qoder.cn',
+    },
+  ],
+  doubao: [
+    {
+      providerType: 'doubao',
+      tokenType: 'cookie',
+      label: 'Doubao Session Cookie',
+      placeholder: 'Paste Cookie header from www.doubao.com',
+      description: 'Copy Cookie header from www.doubao.com browser DevTools for daily check-in',
+      helpUrl: 'https://www.doubao.com',
+    },
+  ],
 }

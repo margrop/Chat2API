@@ -765,6 +765,34 @@
       "apiEndpoint": "API 端点",
       "exampleUsage": "使用示例",
       "warning": "请妥善保管您的密钥，不要与未授权方共享。"
+    },
+    "checkin": {
+      "tab": "自动签到",
+      "title": "自动签到与每日额度刷新",
+      "description": "参考 CreditDaddy 签到调度机制，定时为支持的渠道账号自动领取每日积分/刷新额度（支持按业务日自动去重与 Token 自动续期）",
+      "enabled": "启用自动签到调度器",
+      "enabledDesc": "按设定周期在后台扫描启用中的账号，每个业务日仅签到一次",
+      "runOnStartup": "应用启动后自动执行首轮签到",
+      "runOnStartupDesc": "应用启动 15 秒后检查并补签当日尚未签到的账号",
+      "intervalMinutes": "扫描间隔（分钟）",
+      "intervalDesc": "建议 60-240 分钟（范围 15-1440 分钟）",
+      "jitterMinutes": "随机抖动（分钟）",
+      "jitterDesc": "每轮附加的随机延迟，避免固定整点请求（范围 0-60 分钟）",
+      "nextRun": "下次计划执行",
+      "lastRun": "上次执行时间",
+      "supportedProviders": "已支持自动签到 / 额度刷新的渠道",
+      "runNow": "立即全部签到",
+      "running": "签到中...",
+      "checkinAccount": "立即签到",
+      "summary": "本次扫描 {{total}} 个账号：新签到 {{checkedIn}}，今日已签 {{already}}，失败 {{failed}}",
+      "status": {
+        "checked-in": "已签到",
+        "already": "今日已签",
+        "no-activity": "暂无活动",
+        "limited": "暂受限制",
+        "failed": "签到失败",
+        "unsupported": "不支持"
+      }
     }
   },
   "common": {
@@ -1075,5 +1103,33 @@
       "customPromptPlaceholder": "输入自定义摘要提示词...",
       "customPromptHint": "留空使用默认提示词"
     }
+  },
+  "modelscope": {
+    "name": "ModelScope 魔搭",
+    "description": "魔搭社区 - 免费每日 OpenAI 兼容推理额度与魔搭币刷新"
+  },
+  "longcat": {
+    "name": "LongCat 美团",
+    "description": "美团 LongCat - 高速 OpenAI 兼容推理接口与每日免费额度查询"
+  },
+  "quwork": {
+    "name": "QuWork",
+    "description": "QuWork (人人租) - 多模型 OpenAI 兼容网关与每日自动签到"
+  },
+  "workbuddy": {
+    "name": "WorkBuddy",
+    "description": "腾讯 CodeBuddy / WorkBuddy - AI 编程平台与每日积分自动签到"
+  },
+  "trae": {
+    "name": "Trae 国内版",
+    "description": "字节跳动 Trae - AI IDE 平台与每日积分自动签到 (100-150 积分/天)"
+  },
+  "qoder": {
+    "name": "Qoder",
+    "description": "Qoder - 支持 PAT 自动换票与每日活动自动签到 (UTC+8 10:00 刷新)"
+  },
+  "doubao": {
+    "name": "豆包 Doubao",
+    "description": "字节跳动豆包 - 网页/桌面会话每日签到 (+200 体验额度/天)"
   }
 }

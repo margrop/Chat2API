@@ -120,6 +120,13 @@ export const IpcChannels = {
 
   CONTEXT_MANAGEMENT_GET_CONFIG: 'contextManagement:getConfig',
   CONTEXT_MANAGEMENT_UPDATE_CONFIG: 'contextManagement:updateConfig',
+
+  CHECKIN_GET_CONFIG: 'checkin:getConfig',
+  CHECKIN_UPDATE_CONFIG: 'checkin:updateConfig',
+  CHECKIN_GET_STATUS: 'checkin:getStatus',
+  CHECKIN_RUN_NOW: 'checkin:runNow',
+  CHECKIN_RUN_ACCOUNT: 'checkin:runAccount',
+  CHECKIN_STATUS_CHANGED: 'checkin:statusChanged',
 } as const
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels]

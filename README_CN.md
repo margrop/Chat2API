@@ -36,6 +36,7 @@
 - 🆕 工具调用支持：通过提示词工程为所有模型提供通用工具调用能力，兼容 Cherry Studio、Kilo Code 等客户端
 - 🆕 模型映射：灵活的模型名称映射，支持通配符和首选服务商/账户选择
 - 🆕 自定义参数：支持自定义 HTTP Header 开启联网搜索、深度思考、深度研究等功能
+- 🆕 自动签到与每日额度刷新：参考 CreditDaddy 架构，内置后台定时签到调度器，支持按 UTC+8 业务日去重、随机抖动、Token 自动续期与管理接口（`/v0/management/checkin/*`）
 - 仪表盘监控：实时请求流量、Token 使用量和成功率统计
 - API Key 管理：为本地代理生成和管理密钥
 - 模型管理：查看和管理所有服务商的可用模型
@@ -58,6 +59,13 @@
 | Qwen (国内版)    | SSO Ticket    | 是     | Qwen4-Max, Qwen4-35B-A3B, Qwen3.8-Omni-Flash, Qwen3.7-Max, Qwen3.6, Qwen3.5-Flash, Qwen3-Max, Qwen3-Max-Thinking-Preview, Qwen3-Coder                                                                                                                                                       |
 | Qwen AI (国际版) | JWT Token     | 是     | Qwen4-Max, Qwen4-35B-A3B, Qwen3.8-Omni-Flash, Qwen3.7-Max, Qwen3.6-Plus, Qwen3.6-35B-A3B, Qwen3.6-27B, Qwen3-Coder                                                                                                                                                                         |
 | Z.ai          | JWT Token     | 是     | 受前端验证码风控限制，暂不可用                                                                                                                                                                                                                              |
+| ModelScope 魔搭 | API Token     | 手动   | Qwen/Qwen3-235B-A22B, Qwen/Qwen3-32B, Qwen/Qwen3-Coder-480B-A35B-Instruct, deepseek-ai/DeepSeek-V3.2, deepseek-ai/DeepSeek-R1-0528, ZhipuAI/GLM-4.7（支持每日魔搭币刷新） |
+| LongCat 美团   | API Key       | 手动   | LongCat-Flash-Chat, LongCat-Flash-Thinking, LongCat-Flash-Thinking-2601, LongCat-Flash-Lite（支持每日免费额度查询） |
+| QuWork        | Token         | 手动   | deepseek-v3.2, qwen3-max, glm-4.7, kimi-k2.5（支持每日自动签到 + Token 自动续期） |
+| WorkBuddy     | JWT Token     | 手动   | deepseek-v3.2, glm-4.7, kimi-k2.5, minimax-m2.7, hunyuan-turbos（支持每日自动签到 + JWT 自动续期） |
+| Trae 国内版    | JWT Token     | 手动   | Doubao-Seed-Code, Doubao-Seed-2.1-Pro, Doubao-Seed-2.1-Turbo, DeepSeek-V4-Pro, DeepSeek-V4-Flash, GLM-5.3, Kimi-K3.1-Pro, MiniMax-M3（支持每日积分签到） |
+| Qoder         | PAT / Token   | 手动   | qoder-auto, qwen3-coder-plus, deepseek-v3.2（支持 PAT 自动换票与每日活动签到，10:00 UTC+8 刷新） |
+| 豆包 Doubao    | Cookie        | 手动   | doubao-seed-2.1-pro, doubao-seed-2.1-turbo, doubao-seed-code（支持每日体验额度签到 +200/天） |
 
 供应商适配说明和手动添加模型教程见 [docs/providers](docs/providers/README.md)。
 

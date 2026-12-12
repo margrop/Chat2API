@@ -28,7 +28,8 @@ import {
   AlertCircle,
   Activity,
   Plus,
-  Trash
+  Trash,
+  CalendarCheck
 } from 'lucide-react'
 import {
   Dialog,
@@ -63,6 +64,7 @@ export function AccountList({
   const { t } = useTranslation()
   const [validatingIds, setValidatingIds] = useState<Set<string>>(new Set())
   const [clearingChatsId, setClearingChatsId] = useState<string | null>(null)
+  const [checkingInId, setCheckingInId] = useState<string | null>(null)
   const [showClearChatsDialog, setShowClearChatsDialog] = useState(false)
   const [selectedAccountForClear, setSelectedAccountForClear] = useState<Account | null>(null)
 
@@ -108,6 +110,18 @@ export function AccountList({
         next.delete(id)
         return next
       })
+    }
+  }
+
+  const checkinSupportedProviders = new Set(['minimax', 'workbuddy', 'trae', 'qoder', 'quwork', 'doubao', 'modelscope', 'longcat'])
+
+  const handleCheckinAccount = async (account: Account) => {
+    setCheckingInId(account.id)
+    try {
+      await window.electronAPI?.checkin?.runAccount(account.id)
+      await Promise.resolve(onValidateAccount(account.id)).catch(() => undefined)
+    } finally {
+      setCheckingInId(null)
     }
   }
 
@@ -230,6 +244,15 @@ export function AccountList({
                           )}
                           <span>{t('dashboard.totalRequests')}: {account.requestCount || 0}</span>
                           <span>{t('providers.usedToday')}: {formatUsage(account)}</span>
+                          {account.lastCheckin && (
+                            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                              <CalendarCheck className="h-3 w-3" />
+                              {t(`settings.checkin.status.${account.lastCheckin.status}`, {
+                                defaultValue: account.lastCheckin.status,
+                              })}
+                              {account.lastCheckin.claimedAmount ? ` (+${account.lastCheckin.claimedAmount})` : ''}
+                            </span>
+                          )}
                         </div>
                         
                         {account.status === 'error' && account.errorMessage && (
@@ -279,6 +302,21 @@ export function AccountList({
                             )} />
                             {isValidating ? t('oauth.validating') : t('providers.validateCredentials')}
                           </DropdownMenuItem>
+                          {checkinSupportedProviders.has(providerId) && (
+                            <DropdownMenuItem
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                void handleCheckinAccount(account)
+                              }}
+                              disabled={checkingInId === account.id}
+                            >
+                              <CalendarCheck className={cn(
+                                'mr-2 h-4 w-4',
+                                checkingInId === account.id && 'animate-spin'
+                              )} />
+                              {checkingInId === account.id ? t('settings.checkin.running') : t('settings.checkin.checkinAccount')}
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem 
                             onClick={(e) => {
