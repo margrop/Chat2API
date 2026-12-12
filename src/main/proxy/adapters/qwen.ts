@@ -30,8 +30,11 @@ const QWEN_CHAT2_API_BASE = 'https://chat2-api.qianwen.com'
 const QWEN_CHAT_SIDE_API_BASE = 'https://chat-side.qianwen.com'
 
 const MODEL_MAP: Record<string, string> = {
-  'Qwen3.6': 'Qwen',
+  'Qwen4-Max': 'Qwen4-Max',
+  'Qwen4-35B-A3B': 'Qwen4-35B-A3B',
+  'Qwen3.8-Omni-Flash': 'Qwen3.8-Omni-Flash',
   'Qwen3.7-Max': 'Qwen3.7-Max',
+  'Qwen3.6': 'Qwen',
   'Qwen3.5-Flash': 'Qwen3.5-Flash',
   'Qwen3-Max': 'Qwen3-Max',
   'Qwen3-Max-Thinking-Preview': 'Qwen3-Max-Thinking-Preview',
@@ -63,6 +66,7 @@ interface QwenMessage {
 
 interface ChatCompletionRequest {
   model: string
+  originalModel?: string
   messages: QwenMessage[]
   tools?: any[]
   stream?: boolean

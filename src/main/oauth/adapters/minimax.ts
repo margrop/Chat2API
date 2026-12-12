@@ -280,7 +280,8 @@ export class MiniMaxAdapter extends BaseOAuthAdapter {
   private extractUserIdFromToken(token: string): string | undefined {
     try {
       const payload = this.parseJWT(token)
-      return payload?.user?.id as string | undefined || payload?.sub as string | undefined
+      const user = payload?.user as { id?: string } | undefined
+      return user?.id || (payload?.sub as string | undefined)
     } catch {
       return undefined
     }

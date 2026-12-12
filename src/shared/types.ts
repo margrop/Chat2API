@@ -1,3 +1,5 @@
+import type { LegacyToolPromptConfig, ToolCallingConfig } from './toolCalling'
+
 export type AccountStatus = 'active' | 'inactive' | 'expired' | 'error'
 
 export type ProviderStatus = 'online' | 'offline' | 'unknown'
@@ -68,6 +70,7 @@ export interface Provider {
   modelMappings?: Record<string, string>
   status?: ProviderStatus
   lastStatusCheck?: number
+  credentialFields?: CredentialField[]
 }
 
 export interface ModelMapping {
@@ -75,6 +78,58 @@ export interface ModelMapping {
   actualModel: string
   preferredProviderId?: string
   preferredAccountId?: string
+}
+
+export type SessionStatus = 'active' | 'expired' | 'deleted'
+
+export interface SlidingWindowConfig {
+  enabled: boolean
+  maxMessages: number
+}
+
+export interface TokenLimitConfig {
+  enabled: boolean
+  maxTokens: number
+}
+
+export interface SummaryConfig {
+  enabled: boolean
+  keepRecentMessages: number
+  summaryPrompt?: string
+}
+
+export interface ContextManagementConfig {
+  enabled: boolean
+  strategies: {
+    slidingWindow: SlidingWindowConfig
+    tokenLimit: TokenLimitConfig
+    summary: SummaryConfig
+  }
+  executionOrder: ('slidingWindow' | 'tokenLimit' | 'summary')[]
+}
+
+export interface SessionChatMessage {
+  role: 'user' | 'assistant' | 'system' | 'tool'
+  content: string | any[]
+  timestamp: number
+  providerMessageId?: string
+  toolCallId?: string
+}
+
+export interface SessionRecord {
+  id: string
+  providerId: string
+  accountId: string
+  sessionType: 'chat' | 'agent'
+  messages: SessionChatMessage[]
+  createdAt: number
+  lastActiveAt: number
+  status: SessionStatus
+  model?: string
+  metadata?: {
+    title?: string
+    tokenCount?: number
+  }
 }
 
 export interface ApiKey {
@@ -109,8 +164,8 @@ export interface AppConfig {
   toolCallingConfig: ToolCallingConfig
   toolPromptConfig?: LegacyToolPromptConfig
   managementApi: ManagementApiConfig
-  contextManagement?: unknown
-  language: 'zh-CN' | 'en-US'
+  contextManagement?: ContextManagementConfig
+  language?: 'zh-CN' | 'en-US'
 }
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'

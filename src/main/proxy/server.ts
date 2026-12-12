@@ -7,6 +7,8 @@ import Koa, { type Context, type Next } from 'koa'
 import Router from '@koa/router'
 import bodyParser from 'koa-bodyparser'
 import { Server as HttpServer } from 'http'
+import { timingSafeEqual } from 'crypto'
+import pkg from '../../../package.json'
 import routes from './routes'
 import managementRoutes from './routes/management'
 import { proxyStatusManager } from './status'
@@ -14,6 +16,16 @@ import { storeManager } from '../store/store'
 import { sessionManager } from './sessionManager'
 
 const SLOW_REQUEST_THRESHOLD_MS = 30000
+const API_KEY_USAGE_FLUSH_INTERVAL_MS = 5000
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8')
+  const bufB = Buffer.from(b, 'utf8')
+  if (bufA.length !== bufB.length) {
+    return false
+  }
+  return timingSafeEqual(bufA, bufB)
+}
 
 /**
  * Proxy Server Class
@@ -24,6 +36,8 @@ export class ProxyServer {
   private server: HttpServer | null = null
   private port: number = 8080
   private host: string = '127.0.0.1'
+  private pendingKeyUsage: Map<string, { count: number; lastUsedAt: number }> = new Map()
+  private keyUsageFlushTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor() {
     this.app = new Koa()
@@ -41,7 +55,7 @@ export class ProxyServer {
     this.app.use(async (ctx, next) => {
       ctx.set('Access-Control-Allow-Origin', '*')
       ctx.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
-      ctx.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With')
+      ctx.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-API-Key, X-Management-Secret, X-Web-Search, X-Reasoning-Effort, X-Deep-Research')
       ctx.set('Access-Control-Max-Age', '86400')
 
       if (ctx.method === 'OPTIONS') {
@@ -75,12 +89,12 @@ export class ProxyServer {
 
       const config = storeManager.getConfig()
       
-      if (config.enableApiKey && config.apiKeys && config.apiKeys.length > 0) {
+      if (config.enableApiKey) {
         const authHeader = ctx.get('Authorization') || ''
-        const providedKey = authHeader.startsWith('Bearer ') 
-          ? authHeader.slice(7) 
-          : (ctx.query.api_key as string) || ctx.get('X-API-Key')
-        
+        const providedKey = authHeader.startsWith('Bearer ')
+          ? authHeader.slice(7).trim()
+          : ((ctx.query.api_key as string) || ctx.get('X-API-Key') || '').trim()
+
         if (!providedKey) {
           ctx.status = 401
           ctx.body = {
@@ -92,11 +106,12 @@ export class ProxyServer {
           }
           return
         }
-        
-        const validKey = config.apiKeys.find(
-          k => k.key === providedKey && k.enabled
+
+        const apiKeys = config.apiKeys || []
+        const validKey = apiKeys.find(
+          k => k.enabled && typeof k.key === 'string' && timingSafeStringEqual(k.key, providedKey)
         )
-        
+
         if (!validKey) {
           ctx.status = 401
           ctx.body = {
@@ -108,18 +123,8 @@ export class ProxyServer {
           }
           return
         }
-        
-        // Update usage statistics
-        const updatedKeys = config.apiKeys.map(k => 
-          k.id === validKey.id 
-            ? { 
-                ...k, 
-                lastUsedAt: Date.now(), 
-                usageCount: k.usageCount + 1 
-              }
-            : k
-        )
-        storeManager.updateConfig({ apiKeys: updatedKeys })
+
+        this.recordApiKeyUsage(validKey.id)
       }
       
       await next()
@@ -163,7 +168,7 @@ export class ProxyServer {
     this.router.get('/', async (ctx) => {
       ctx.body = {
         name: 'Chat2API Proxy',
-        version: '1.1.2',
+        version: pkg.version || '1.4.0',
         description: 'OpenAI API compatible proxy service',
         endpoints: [
           'POST /v1/chat/completions',
@@ -316,9 +321,60 @@ export class ProxyServer {
   }
 
   /**
+   * Buffer API key usage updates to avoid synchronous disk writes on every request
+   */
+  private recordApiKeyUsage(keyId: string): void {
+    const existing = this.pendingKeyUsage.get(keyId)
+    this.pendingKeyUsage.set(keyId, {
+      count: (existing?.count ?? 0) + 1,
+      lastUsedAt: Date.now(),
+    })
+
+    if (!this.keyUsageFlushTimer) {
+      this.keyUsageFlushTimer = setTimeout(() => {
+        this.flushApiKeyUsage()
+      }, API_KEY_USAGE_FLUSH_INTERVAL_MS)
+      if (typeof this.keyUsageFlushTimer.unref === 'function') {
+        this.keyUsageFlushTimer.unref()
+      }
+    }
+  }
+
+  private flushApiKeyUsage(): void {
+    if (this.keyUsageFlushTimer) {
+      clearTimeout(this.keyUsageFlushTimer)
+      this.keyUsageFlushTimer = null
+    }
+    if (this.pendingKeyUsage.size === 0) {
+      return
+    }
+    const pending = new Map(this.pendingKeyUsage)
+    this.pendingKeyUsage.clear()
+    try {
+      const latestConfig = storeManager.getConfig()
+      if (!latestConfig.apiKeys || latestConfig.apiKeys.length === 0) {
+        return
+      }
+      const updatedKeys = latestConfig.apiKeys.map(k => {
+        const delta = pending.get(k.id)
+        if (!delta) return k
+        return {
+          ...k,
+          lastUsedAt: delta.lastUsedAt,
+          usageCount: k.usageCount + delta.count,
+        }
+      })
+      storeManager.updateConfig({ apiKeys: updatedKeys })
+    } catch (error) {
+      console.error('[ProxyServer] Failed to flush API key usage statistics:', error)
+    }
+  }
+
+  /**
    * Stop server
    */
   async stop(): Promise<boolean> {
+    this.flushApiKeyUsage()
     if (!this.server) {
       return false
     }

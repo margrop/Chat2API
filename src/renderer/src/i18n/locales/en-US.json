@@ -243,8 +243,9 @@
     "userTokenPlaceholder": "Enter DeepSeek User Token",
     "userTokenHelp": "Authentication Token from DeepSeek web version, found in browser DevTools Application -> Local Storage -> userToken",
     "models": {
-      "deepseek-v4-flash": "DeepSeek V4 Flash",
-      "deepseek-v4-pro": "DeepSeek V4 Pro"
+      "deepseek-v4.1-flash": "DeepSeek V4.1 Flash",
+      "deepseek-v4-pro": "DeepSeek V4 Pro",
+      "deepseek-v4-flash": "DeepSeek V4 Flash"
     }
   },
   "glm": {
@@ -293,8 +294,11 @@
     "codeMode": "Code Mode",
     "codeModeDesc": "Use Qwen-Coder model, specialized for programming tasks",
     "models": {
-      "Qwen3.6": "Qwen",
+      "Qwen4-Max": "Qwen4-Max",
+      "Qwen4-35B-A3B": "Qwen4-35B-A3B",
+      "Qwen3.8-Omni-Flash": "Qwen3.8-Omni-Flash",
       "Qwen3.7-Max": "Qwen3.7-Max",
+      "Qwen3.6": "Qwen",
       "Qwen3.5-Flash": "Qwen3.5-Flash",
       "Qwen3-Max": "Qwen3-Max",
       "Qwen3-Max-Thinking-Preview": "Qwen3-Max-Thinking-Preview",
@@ -413,7 +417,7 @@
     "mappingUpdatedPending": "Model mapping {{model}} modified (pending save)",
     "mappingDeletedPending": "Model mapping {{model}} deleted (pending save)",
     "configSaved": "Model mapping configuration saved",
-    "configSaveFailed": "Failed to save configuration, please try again",
+    "configSaveFailed": "Failed to save configuration",
     "unsavedChangesWarning": "You have unsaved changes. Are you sure you want to leave?",
     "unsavedChangesHint": "You have unsaved changes, click save button to save",
     "unsavedChangesTitle": "Unsaved Changes",
@@ -491,12 +495,7 @@
     "restartNow": "Restart Now",
     "restarting": "Restarting...",
     "proxyRestarted": "Proxy service has been restarted with new configuration",
-    "proxyRestartFailed": "Failed to restart proxy service",
-    "validationFailed": "Validation Failed",
-    "fixFormErrors": "Please fix the errors in the form",
-    "proxyConfigUpdated": "Proxy configuration has been updated",
-    "configSaveFailed": "Failed to save configuration",
-    "saving": "Saving..."
+    "proxyRestartFailed": "Failed to restart proxy service"
   },
   "apiKeys": {
     "title": "API Key Management",

@@ -345,7 +345,13 @@ export class ZaiAdapter {
     // - GLM-5V-Turbo uses lowercase "v" in the request model id
     // - GLM-5 and GLM-4.7 use lowercase request model ids
     const modelMapping: Record<string, string> = {
-      'glm-5.1': 'GLM-5.1',
+      'glm-5.4': 'GLM-5.4',
+  'GLM-5.4': 'GLM-5.4',
+  'glm-5.3': 'GLM-5.3',
+  'GLM-5.3': 'GLM-5.3',
+  'glm-5.2': 'GLM-5.2',
+  'GLM-5.2': 'GLM-5.2',
+  'glm-5.1': 'GLM-5.1',
       'glm-5-turbo': 'GLM-5-Turbo',
       'glm-5v-turbo': 'GLM-5v-Turbo',
       'glm-5': 'glm-5',

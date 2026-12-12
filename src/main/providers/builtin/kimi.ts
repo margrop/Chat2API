@@ -25,11 +25,19 @@ export const kimiConfig: BuiltinProviderConfig = {
     'Priority': 'u=1, i',
   },
   enabled: true,
-  description: 'Kimi K2.6 AI assistant by Moonshot, supports thinking mode and web search',
+  description: 'Kimi K3.1 / K3 AI assistant by Moonshot, supports thinking mode and web search',
   supportedModels: [
+    'Kimi-K3.1-Pro',
+    'Kimi-K3.1-Pro-Highspeed',
+    'Kimi-K3',
+    'Kimi-K2.7-Code',
     'Kimi-K2.6',
   ],
   modelMappings: {
+    'Kimi-K3.1-Pro': 'kimi-k3.1-pro',
+    'Kimi-K3.1-Pro-Highspeed': 'kimi-k3.1-pro-highspeed',
+    'Kimi-K3': 'kimi-k3',
+    'Kimi-K2.7-Code': 'kimi-k2.7-code',
     'Kimi-K2.6': 'kimi-k2.6',
   },
   credentialFields: [

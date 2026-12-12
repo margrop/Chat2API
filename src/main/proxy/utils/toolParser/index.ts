@@ -35,7 +35,7 @@ export interface StreamParseResult {
  */
 export function parseToolCalls(content: string): ToolParseResult {
   if (!content) {
-    return { content: '', toolCalls: [], format: 'unknown', rawMatches: [] }
+    return { content: '', toolCalls: [], format: 'bracket', rawMatches: [] }
   }
 
   // 检测格式
@@ -59,7 +59,7 @@ export function parseToolCalls(content: string): ToolParseResult {
       result = parseJsonFormat(content)
       break
     default:
-      return { content, toolCalls: [], format: 'unknown', rawMatches: [] }
+      return { content, toolCalls: [], format: 'bracket', rawMatches: [] }
   }
 
   return { ...result, format }
@@ -155,8 +155,9 @@ export function parseToolCallsStream(
       for (const tc of toolCalls) {
         tc.index = state.toolCallIndex++
 
-        const rawText = tc.rawText
-        delete tc.rawText
+        const tcWithRaw = tc as ToolCall & { rawText?: string }
+        const rawText = tcWithRaw.rawText
+        delete tcWithRaw.rawText
 
         const toolCallData = {
           delta: {
@@ -235,7 +236,7 @@ export function flushToolCallBuffer(
   if (toolCalls.length > 0) {
     for (const tc of toolCalls) {
       tc.index = state.toolCallIndex++
-      delete tc.rawText
+      delete (tc as ToolCall & { rawText?: string }).rawText
       result.push({
         delta: { tool_calls: [tc] },
         finish_reason: null

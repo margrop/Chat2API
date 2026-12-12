@@ -7,6 +7,7 @@
  */
 
 import type { ChatMessage } from '../types'
+export type { ChatMessage }
 
 /**
  * Sliding Window Strategy Configuration

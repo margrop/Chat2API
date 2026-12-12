@@ -193,7 +193,7 @@ export class PromptAdapterRegistry {
           for (const part of msg.content) {
             if (typeof part === 'string') {
               parts.push(part)
-            } else if (part && typeof part === 'object' && 'text' in part) {
+            } else if (part && typeof part === 'object' && 'text' in part && typeof part.text === 'string') {
               parts.push(part.text)
             }
           }
