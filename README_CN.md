@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v1.3.0-blue?style=flat-square&logo=github" alt="Release">
+  <img src="https://img.shields.io/badge/Release-v1.4.1-blue?style=flat-square&logo=github" alt="Release">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square" alt="License">
   <br>
   <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Electron-33+-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"></a>
@@ -31,7 +31,7 @@
 ## ✨ 功能特性
 
 - OpenAI 兼容 API：提供标准 OpenAI 兼容接口，无缝对接现有工具
-- 多服务商支持：支持 DeepSeek、GLM、Kimi、MiniMax、Perplexity 🆕、Qwen、Z.ai 等
+- 多服务商支持：支持 DeepSeek、GLM、Kimi、MiniMax、Mimo、Perplexity、Qwen、Qwen AI、Z.ai 等
 - 🆕 上下文管理：智能对话上下文管理，支持滑动窗口、Token 限制和总结压缩策略
 - 🆕 工具调用支持：通过提示词工程为所有模型提供通用工具调用能力，兼容 Cherry Studio、Kilo Code 等客户端
 - 🆕 模型映射：灵活的模型名称映射，支持通配符和首选服务商/账户选择
@@ -65,7 +65,7 @@
 
 ### 下载安装
 
-从 [GitHub Releases](https://github.com/xiaoY233/Chat2API/releases) 下载最新版本：
+从 [GitHub Releases](https://github.com/margrop/Chat2API/releases) 下载最新版本：
 
 | 平台                    | 下载文件                                   |
 | --------------------- | -------------------------------------- |
@@ -84,7 +84,7 @@
 
 ```bash
 # 克隆仓库
-git clone https://github.com/xiaoY233/Chat2API.git
+git clone https://github.com/margrop/Chat2API.git
 cd Chat2API
 
 # 安装依赖
@@ -97,6 +97,7 @@ npx electron-vite dev 2>&1
 ### 构建生产版本
 
 ```bash
+npm run typecheck          # 运行全量 TypeScript 类型检查（主进程 + 渲染进程）
 npm run build              # 构建应用
 npm run build:mac          # 构建 macOS 版本 (dmg, zip)
 npm run build:win          # 构建 Windows 版本 (nsis)
@@ -242,7 +243,7 @@ sudo xattr -rd com.apple.quarantine "/Applications/Chat2API.app"
 
 ### 如何更新？
 
-在 **关于** 页面检查更新，或从 [GitHub Releases](https://github.com/xiaoY233/Chat2API/releases) 下载最新版本。
+在 **关于** 页面检查更新，或从 [GitHub Releases](https://github.com/margrop/Chat2API/releases) 下载最新版本。
 
 ## 🤝 贡献
 
