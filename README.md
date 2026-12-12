@@ -36,6 +36,7 @@
 - 🆕 Function Calling Support: Universal tool calling capability for all models via prompt engineering, compatible with Cherry Studio, Kilo Code, and other clients
 - 🆕 Model Mapping: Flexible model name mapping with wildcard support and preferred provider/account selection
 - 🆕 Custom Parameters: Support for custom HTTP headers to enable web search, thinking mode, and deep research features
+- 🆕 Auto Check-in & Daily Quota Refresh: Background scheduler (inspired by CreditDaddy) with UTC+8 business-day deduplication, random jitter, automatic token refresh, and Management API (`/v0/management/checkin/*`)
 - Dashboard Monitoring: Real-time request traffic, token usage, and success rates
 - API Key Management: Generate and manage keys for your local proxy
 - Model Management: View and manage available models from all providers
@@ -58,6 +59,13 @@
 | Qwen (CN)        | SSO Ticket    | Yes   | Qwen4-Max, Qwen4-35B-A3B, Qwen3.8-Omni-Flash, Qwen3.7-Max, Qwen3.6, Qwen3.5-Flash, Qwen3-Max, Qwen3-Max-Thinking-Preview, Qwen3-Coder                                                                                                                                                         |
 | Qwen AI (Global) | JWT Token     | Yes   | Qwen4-Max, Qwen4-35B-A3B, Qwen3.8-Omni-Flash, Qwen3.7-Max, Qwen3.6-Plus, Qwen3.6-35B-A3B, Qwen3.6-27B, Qwen3-Coder                                                                                                                                                                           |
 | Z.ai             | JWT Token     | Yes   | Temporarily unavailable due to frontend captcha risk control                                                                                                                                                                                    |
+| ModelScope       | API Token     | Manual | Qwen/Qwen3-235B-A22B, Qwen/Qwen3-32B, Qwen/Qwen3-Coder-480B-A35B-Instruct, deepseek-ai/DeepSeek-V3.2, deepseek-ai/DeepSeek-R1-0528, ZhipuAI/GLM-4.7 (Auto Check-in: Magicubes refresh) |
+| LongCat          | API Key       | Manual | LongCat-Flash-Chat, LongCat-Flash-Thinking, LongCat-Flash-Thinking-2601, LongCat-Flash-Lite (Auto Check-in: Quota check) |
+| QuWork           | Token         | Manual | deepseek-v3.2, qwen3-max, glm-4.7, kimi-k2.5 (Auto Check-in + Token Refresh) |
+| WorkBuddy        | JWT Token     | Manual | deepseek-v3.2, glm-4.7, kimi-k2.5, minimax-m2.7, hunyuan-turbos (Auto Check-in + JWT Refresh) |
+| Trae             | JWT Token     | Manual | Doubao-Seed-Code, Doubao-Seed-2.1-Pro, Doubao-Seed-2.1-Turbo, DeepSeek-V4-Pro, DeepSeek-V4-Flash, GLM-5.3, Kimi-K3.1-Pro, MiniMax-M3 (Auto Check-in) |
+| Qoder            | PAT / Token   | Manual | qoder-auto, qwen3-coder-plus, deepseek-v3.2 (Auto Check-in, 10:00 UTC+8 reset) |
+| Doubao           | Cookie        | Manual | doubao-seed-2.1-pro, doubao-seed-2.1-turbo, doubao-seed-code (Auto Check-in +200 credits/day) |
 
 Provider adaptation notes and manual model-addition guides are in [docs/providers](docs/providers/README.md).
 

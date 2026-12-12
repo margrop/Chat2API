@@ -1,6 +1,8 @@
 import { ipcMain, app, BrowserWindow, shell } from 'electron'
 import axios from 'axios'
 import { IpcChannels } from './channels'
+import { checkinManager } from '../checkin'
+import type { CheckinConfig, CheckinSchedulerStatus } from '../store/types'
 import { storeManager } from '../store/store'
 import { ProviderManager } from '../store/providers'
 import { AccountManager } from '../store/accounts'
@@ -1006,6 +1008,49 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     ConfigManager.update({ contextManagement: newContextConfig })
     
     return newContextConfig
+  })
+
+  // Auto check-in handlers
+  ipcMain.handle(IpcChannels.CHECKIN_GET_CONFIG, async (): Promise<CheckinConfig> => {
+    return checkinManager.getConfig()
+  })
+
+  ipcMain.handle(
+    IpcChannels.CHECKIN_UPDATE_CONFIG,
+    async (_event, updates: Partial<CheckinConfig>): Promise<CheckinConfig> => {
+      return checkinManager.updateConfig(updates)
+    }
+  )
+
+  ipcMain.handle(IpcChannels.CHECKIN_GET_STATUS, async (): Promise<CheckinSchedulerStatus> => {
+    return checkinManager.getStatus()
+  })
+
+  ipcMain.handle(
+    IpcChannels.CHECKIN_RUN_NOW,
+    async (_event, options?: { providerId?: string; force?: boolean }) => {
+      return checkinManager.runCheckin({
+        providerId: options?.providerId,
+        force: options?.force ?? true,
+      })
+    }
+  )
+
+  ipcMain.handle(
+    IpcChannels.CHECKIN_RUN_ACCOUNT,
+    async (_event, accountId: string) => {
+      return checkinManager.runCheckin({
+        accountId,
+        force: true,
+      })
+    }
+  )
+
+  checkinManager.removeAllListeners('statusChanged')
+  checkinManager.on('statusChanged', (status: CheckinSchedulerStatus) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IpcChannels.CHECKIN_STATUS_CHANGED, status)
+    }
   })
   
   oauthManager.on('progress', (event) => {

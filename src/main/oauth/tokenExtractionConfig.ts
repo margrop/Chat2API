@@ -162,6 +162,58 @@ export const TOKEN_EXTRACTION_CONFIGS: Record<ProviderType, TokenExtractionConfi
     successUrlPatterns: [/perplexity\.ai/i],
     windowTitle: 'Perplexity Login - Please click Sign In to login',
   },
+  modelscope: {
+    loginUrl: 'https://modelscope.cn/my/myaccesstoken',
+    tokenSources: [{ type: 'cookie', key: 'm_session_id' }],
+    targetDomains: ['.modelscope.cn', 'modelscope.cn'],
+    successUrlPatterns: [/modelscope\.cn/i],
+    windowTitle: 'ModelScope Login',
+  },
+  longcat: {
+    loginUrl: 'https://longcat.chat',
+    tokenSources: [{ type: 'cookie', key: 'token' }],
+    targetDomains: ['.longcat.chat', 'longcat.chat'],
+    successUrlPatterns: [/longcat\.chat/i],
+    windowTitle: 'LongCat Login',
+  },
+  quwork: {
+    loginUrl: 'https://quwork.cn',
+    tokenSources: [{ type: 'localStorage', key: 'token' }],
+    targetDomains: ['.quwork.cn', 'quwork.cn'],
+    successUrlPatterns: [/quwork\.cn/i],
+    windowTitle: 'QuWork Login',
+  },
+  workbuddy: {
+    loginUrl: 'https://www.codebuddy.cn',
+    tokenSources: [{ type: 'localStorage', key: 'accessToken' }],
+    targetDomains: ['.codebuddy.cn', 'codebuddy.cn', '.workbuddy.cn'],
+    successUrlPatterns: [/codebuddy\.cn|workbuddy\.cn/i],
+    windowTitle: 'WorkBuddy Login',
+  },
+  trae: {
+    loginUrl: 'https://www.trae.cn',
+    tokenSources: [{ type: 'localStorage', key: 'token' }],
+    targetDomains: ['.trae.cn', 'trae.cn'],
+    successUrlPatterns: [/trae\.cn/i],
+    windowTitle: 'Trae CN Login',
+  },
+  qoder: {
+    loginUrl: 'https://qoder.cn',
+    tokenSources: [{ type: 'cookie', key: 'token' }],
+    targetDomains: ['.qoder.cn', 'qoder.cn', '.qoder.com'],
+    successUrlPatterns: [/qoder\.cn|qoder\.com/i],
+    windowTitle: 'Qoder Login',
+  },
+  doubao: {
+    loginUrl: 'https://www.doubao.com',
+    tokenSources: [
+      { type: 'cookie', key: 'sessionid' },
+      { type: 'cookie', key: 'passport_csrf_token' },
+    ],
+    targetDomains: ['.doubao.com', 'doubao.com'],
+    successUrlPatterns: [/doubao\.com/i],
+    windowTitle: 'Doubao Login',
+  },
 }
 
 export function getTokenExtractionConfig(providerType: ProviderType): TokenExtractionConfig | null {

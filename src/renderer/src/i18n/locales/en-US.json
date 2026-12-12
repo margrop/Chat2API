@@ -765,6 +765,34 @@
       "apiEndpoint": "API Endpoint",
       "exampleUsage": "Example Usage",
       "warning": "Keep your secret key secure. Do not share it with unauthorized parties."
+    },
+    "checkin": {
+      "tab": "Auto Check-in",
+      "title": "Auto Check-in & Daily Quota Refresh",
+      "description": "CreditDaddy-inspired background scheduler that claims daily credits and refreshes quotas with per-provider business-day deduplication and automatic token renewal.",
+      "enabled": "Enable Auto Check-in Scheduler",
+      "enabledDesc": "Periodically scans active accounts in the background once per business day",
+      "runOnStartup": "Run Initial Pass on Startup",
+      "runOnStartupDesc": "Checks and claims pending daily rewards 15 seconds after launch",
+      "intervalMinutes": "Scan Interval (minutes)",
+      "intervalDesc": "Recommended 60–240 minutes (range 15–1440)",
+      "jitterMinutes": "Random Jitter (minutes)",
+      "jitterDesc": "Random delay added per cycle to avoid fixed-minute spikes (0–60)",
+      "nextRun": "Next Scheduled Run",
+      "lastRun": "Last Run",
+      "supportedProviders": "Supported Auto Check-in Channels",
+      "runNow": "Check-in All Now",
+      "running": "Checking in...",
+      "checkinAccount": "Check-in Now",
+      "summary": "Scanned {{total}} account(s): {{checkedIn}} claimed, {{already}} already checked in, {{failed}} failed",
+      "status": {
+        "checked-in": "Checked in",
+        "already": "Already signed",
+        "no-activity": "No activity",
+        "limited": "Limited",
+        "failed": "Failed",
+        "unsupported": "Unsupported"
+      }
     }
   },
   "common": {
@@ -1075,5 +1103,33 @@
       "customPromptPlaceholder": "Enter custom summary prompt...",
       "customPromptHint": "Leave empty to use default prompt"
     }
+  },
+  "modelscope": {
+    "name": "ModelScope",
+    "description": "ModelScope - Free daily OpenAI-compatible inference API & Magicubes refresh"
+  },
+  "longcat": {
+    "name": "LongCat",
+    "description": "Meituan LongCat - Fast OpenAI-compatible API with daily free token quota"
+  },
+  "quwork": {
+    "name": "QuWork",
+    "description": "QuWork - OpenAI-compatible multi-model gateway with daily auto check-in"
+  },
+  "workbuddy": {
+    "name": "WorkBuddy",
+    "description": "WorkBuddy (Tencent CodeBuddy) - AI coding platform with daily credit check-in"
+  },
+  "trae": {
+    "name": "Trae",
+    "description": "ByteDance Trae CN - AI IDE platform with daily credit check-in (100-150 credits/day)"
+  },
+  "qoder": {
+    "name": "Qoder",
+    "description": "Qoder - PAT-to-JobToken exchange & daily campaign auto check-in (resets 10:00 UTC+8)"
+  },
+  "doubao": {
+    "name": "Doubao",
+    "description": "ByteDance Doubao - Daily campaign auto check-in (+200 credits/day)"
   }
 }

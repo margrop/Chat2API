@@ -379,3 +379,12 @@ GNU General Public License v3.0。详见 [LICENSE](LICENSE) 文件。
 - 支持多个 AI 提供商
 - 提供 OpenAI 兼容 API
 - 实现基本的代理功能
+
+## Auto Check-in Subsystem (`src/main/checkin/`)
+
+- **Core Scheduler (`src/main/checkin/scheduler.ts`)**: Electron-free `CheckinManager` with configurable interval (`15–1440` min), jitter (`0–60` min), serialized promise execution queue, and UTC+8 business-day deduplication (`computeDayKey`: `10:00` UTC+8 for Qoder, `00:00` UTC+8 for other providers).
+- **Supported Check-in Adapters (`src/main/checkin/adapters/`)**: `minimax` (signed MD5 `yy` + `x-signature`), `workbuddy` (Keycloak JWT auto-refresh + daily check-in), `trae` (deterministic `x-device-id` + `9074` retry backoff), `qoder` (PAT `pt-...` -> `jobToken/exchange` + campaign claim), `quwork` (`llm.rrzu.com` status-gated claim + token auto-refresh), `doubao` (CSRF cookie check-in + `710010702` risk-control handling), `modelscope` (Magicubes balance refresh), `longcat` (daily free token pack quota check).
+- **Control Surfaces**:
+  - IPC (`checkin:getConfig`, `checkin:updateConfig`, `checkin:getStatus`, `checkin:runNow`, `checkin:runAccount`, `checkin:statusChanged`)
+  - Management API (`GET /v0/management/checkin/status`, `PUT /v0/management/checkin/config`, `POST /v0/management/checkin/run`)
+  - Renderer UI (`Settings -> Auto Check-in` tab + per-account check-in status badge and manual trigger in `AccountList`)

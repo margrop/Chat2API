@@ -13,6 +13,7 @@ export { PerplexityAdapter } from './perplexity'
 export { QwenAdapter } from './qwen'
 export { QwenAiAdapter } from './qwen-ai'
 export { ZaiAdapter } from './zai'
+export { TokenProviderOAuthAdapter, TOKEN_PROVIDER_SPECS } from './token-provider'
 import { BaseOAuthAdapter } from './base'
 import { DeepSeekAdapter } from './deepseek'
 import { GLMAdapter } from './glm'
@@ -23,6 +24,7 @@ import { PerplexityAdapter } from './perplexity'
 import { QwenAdapter } from './qwen'
 import { QwenAiAdapter } from './qwen-ai'
 import { ZaiAdapter } from './zai'
+import { TokenProviderOAuthAdapter, TOKEN_PROVIDER_SPECS } from './token-provider'
 import { ProviderType, AdapterConfig } from '../types'
 
 /**
@@ -51,8 +53,13 @@ export function createAdapter(
       return new QwenAiAdapter(config)
     case 'zai':
       return new ZaiAdapter(config)
-    default:
+    default: {
+      const spec = TOKEN_PROVIDER_SPECS[providerType]
+      if (spec) {
+        return new TokenProviderOAuthAdapter(config, spec)
+      }
       throw new Error(`Unsupported provider type: ${providerType}`)
+    }
   }
 }
 
@@ -79,6 +86,8 @@ export function getSupportedAuthMethods(providerType: ProviderType): string[] {
       return ['manual']
     case 'zai':
       return ['manual']
+    case 'doubao':
+      return ['manual', 'cookie']
     default:
       return ['manual']
   }
