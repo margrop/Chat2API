@@ -87,6 +87,19 @@ router.post('/completions', async (ctx: Context) => {
     return
   }
 
+  if (!request || typeof request !== 'object' || Array.isArray(request)) {
+    ctx.status = 400
+    ctx.body = {
+      error: {
+        message: 'Request body must be a JSON object',
+        type: 'invalid_request_error',
+        param: null,
+        code: null,
+      },
+    }
+    return
+  }
+
   if (!request.model) {
     ctx.status = 400
     ctx.body = {

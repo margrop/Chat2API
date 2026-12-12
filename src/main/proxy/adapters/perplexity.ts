@@ -1,6 +1,7 @@
 import { net } from 'electron'
 import { Readable } from 'stream'
-import { Account, Provider } from '../store/types'
+import { randomUUID } from 'crypto'
+import { Account, Provider } from '../../store/types'
 
 const PERPLEXITY_URL = 'https://www.perplexity.ai'
 const QUERY_ENDPOINT = `${PERPLEXITY_URL}/rest/sse/perplexity_ask`
@@ -22,7 +23,7 @@ const FAKE_HEADERS: Record<string, string> = {
 
 interface PerplexityMessage {
   role: 'user' | 'assistant' | 'system' | 'tool'
-  content: string | null
+  content: string | Array<{ type?: string; text?: string; [key: string]: unknown }> | null
   tool_call_id?: string
   tool_calls?: any[]
 }
@@ -55,11 +56,7 @@ const sessionCache = new Map<string, SessionData>()
 const cookiesCache = new Map<string, StoredCookies>()
 
 function uuid(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0
-    const v = c === 'x' ? r : (r & 0x3) | 0x8
-    return v.toString(16)
-  })
+  return randomUUID()
 }
 
 function extractQuery(messages: PerplexityMessage[]): string {
@@ -116,6 +113,16 @@ function mapModel(model: string): string {
     'Auto': 'turbo',
     'Turbo': 'turbo',
     'PPLX-Pro': 'pplx_pro',
+    'GPT-6.2-Sol': 'gpt62sol',
+    'GPT-6.2-Astra': 'gpt62astra',
+    'Gemini-4-Neon': 'gemini4neon',
+    'Gemini-4-Carbon': 'gemini4carbon',
+    'Claude-Sonnet-5.5': 'claude55sonnet',
+    'Claude-Opus-5.5': 'claude55opus',
+    'Claude-Fable-5.2': 'claude52fable',
+    'Kimi-K3': 'kimik3',
+    'GLM-5.3': 'glm53',
+    'Grok-4.7': 'grok47',
     'GPT-5': 'gpt5',
     'Gemini-2.5-Pro': 'gemini25pro',
     'Claude-Sonnet-4': 'claude4sonnet',
@@ -166,11 +173,47 @@ export class PerplexityAdapter {
     this.account = account
     this.cookie = account.credentials.sessionToken || account.credentials.cookie || account.credentials.token || ''
     // Store all cookies from credentials for Cloudflare-protected requests
-    this.allCookies = account.credentials.cookies || {}
+    this.allCookies = PerplexityAdapter.parseStoredCookies(account.credentials.cookies)
     // Ensure session token is in allCookies
     if (this.cookie && !this.allCookies['__Secure-next-auth.session-token']) {
       this.allCookies['__Secure-next-auth.session-token'] = this.cookie
     }
+  }
+
+  private static parseStoredCookies(raw: unknown): StoredCookies {
+    if (!raw) return {}
+    if (typeof raw === 'object' && !Array.isArray(raw)) {
+      const result: StoredCookies = {}
+      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        if (typeof v === 'string') result[k] = v
+      }
+      return result
+    }
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim()
+      if (!trimmed) return {}
+      if (trimmed.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(trimmed)
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return PerplexityAdapter.parseStoredCookies(parsed)
+          }
+        } catch {
+          // Fall through to raw Cookie header parsing
+        }
+      }
+      const result: StoredCookies = {}
+      for (const pair of trimmed.split(';')) {
+        const idx = pair.indexOf('=')
+        if (idx > 0) {
+          const name = pair.slice(0, idx).trim()
+          const value = pair.slice(idx + 1).trim()
+          if (name) result[name] = value
+        }
+      }
+      return result
+    }
+    return {}
   }
 
   private buildCookieHeader(): string {

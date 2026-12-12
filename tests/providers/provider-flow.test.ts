@@ -31,11 +31,12 @@ import {
 const root = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 
 test('DeepSeek exposes two primary models and keeps feature aliases in default mappings', () => {
-  assert.deepEqual(DEEPSEEK_PRIMARY_MODELS, ['deepseek-v4-flash', 'deepseek-v4-pro'])
+  assert.deepEqual(DEEPSEEK_PRIMARY_MODELS, ['deepseek-v4.1-flash', 'deepseek-v4-pro', 'deepseek-v4-flash'])
   assert.deepEqual(deepseekConfig.supportedModels, DEEPSEEK_PRIMARY_MODELS)
   assert.deepEqual(deepseekConfig.modelMappings, {
-    'deepseek-v4-flash': 'deepseek-v4-flash',
+    'deepseek-v4.1-flash': 'deepseek-v4.1-flash',
     'deepseek-v4-pro': 'deepseek-v4-pro',
+    'deepseek-v4-flash': 'deepseek-v4-flash',
   })
 
   assert.deepEqual(
@@ -105,6 +106,9 @@ test('DeepSeek persisted model overrides are migrated away from old built-in ali
 
 test('DeepSeek feature aliases are seeded as global model mappings', () => {
   assert.deepEqual(Object.keys(DEFAULT_DEEPSEEK_MODEL_MAPPINGS), [
+    'deepseek-v4.1-flash-think',
+    'deepseek-v4.1-flash-search',
+    'deepseek-v4.1-flash-think-search',
     'deepseek-v4-flash-think',
     'deepseek-v4-flash-search',
     'deepseek-v4-flash-think-search',
@@ -178,15 +182,20 @@ test('DeepSeek provider config uses Web 2.0 browser headers', () => {
 })
 
 test('GLM, Kimi, and MiniMax built-in default models match current web providers', () => {
-  assert.deepEqual(glmConfig.supportedModels, ['GLM-5.1'])
+  assert.deepEqual(glmConfig.supportedModels, ['GLM-5.4', 'GLM-5.3', 'GLM-5.2', 'GLM-5.1'])
+  assert.equal(glmConfig.modelMappings?.['GLM-5.4'], 'glm-5.4')
   assert.equal(glmConfig.modelMappings?.['GLM-5.1'], 'glm-5.1')
 
-  assert.deepEqual(kimiConfig.supportedModels, ['Kimi-K2.6'])
+  assert.deepEqual(kimiConfig.supportedModels, ['Kimi-K3.1-Pro', 'Kimi-K3.1-Pro-Highspeed', 'Kimi-K3', 'Kimi-K2.7-Code', 'Kimi-K2.6'])
+  assert.equal(kimiConfig.modelMappings?.['Kimi-K3.1-Pro'], 'kimi-k3.1-pro')
   assert.equal(kimiConfig.modelMappings?.['Kimi-K2.6'], 'kimi-k2.6')
   assert.equal(kimiConfig.modelMappings?.['Kimi-K2.5'], undefined)
 
-  assert.deepEqual(minimaxConfig.supportedModels, ['MiniMax-M2.7'])
+  assert.deepEqual(minimaxConfig.supportedModels, ['MiniMax-M4', 'MiniMax-M3.1-Flash', 'MiniMax-M3', 'MiniMax-M2.7'])
   assert.deepEqual(minimaxConfig.modelMappings, {
+    'MiniMax-M4': 'MiniMax-M4',
+    'MiniMax-M3.1-Flash': 'MiniMax-M3.1-Flash',
+    'MiniMax-M3': 'MiniMax-M3',
     'MiniMax-M2.7': 'MiniMax-M2.7',
   })
 
@@ -194,14 +203,17 @@ test('GLM, Kimi, and MiniMax built-in default models match current web providers
     join(root, 'src/main/proxy/adapters/minimax.ts'),
     'utf8',
   )
-  assert.match(minimaxAdapterSource, /this\.model = 'MiniMax-M2\.7'/)
-  assert.match(minimaxAdapterSource, /request\.model \|\| 'MiniMax-M2\.7'/)
+  assert.match(minimaxAdapterSource, /this\.model = 'MiniMax-M4'/)
+  assert.match(minimaxAdapterSource, /request\.model \|\| 'MiniMax-M4'/)
   assert.doesNotMatch(minimaxAdapterSource, /MiniMax-M2\.5/)
 })
 
 test('Kimi K2.6 model mapping reaches the web chat request payload', () => {
-  assert.deepEqual(kimiConfig.supportedModels, ['Kimi-K2.6'])
+  assert.deepEqual(kimiConfig.supportedModels, ['Kimi-K3.1-Pro', 'Kimi-K3.1-Pro-Highspeed', 'Kimi-K3', 'Kimi-K2.7-Code', 'Kimi-K2.6'])
   assert.equal(kimiConfig.modelMappings?.['Kimi-K2.6'], 'kimi-k2.6')
+  assert.equal(resolveKimiScenario('kimi-k3.1-pro'), 'SCENARIO_K3D1')
+  assert.equal(resolveKimiScenario('kimi-k3'), 'SCENARIO_K3')
+  assert.equal(resolveKimiScenario('kimi-k2.7-code'), 'SCENARIO_K2D7')
   assert.equal(resolveKimiScenario('kimi-k2.6'), 'SCENARIO_K2D6')
   assert.equal(resolveKimiScenario('kimi-k2.5'), 'SCENARIO_K2D5')
 
@@ -251,16 +263,22 @@ test('Kimi and domestic Qwen support account-level chat cleanup', () => {
 
 test('domestic Qwen models match the web chat model ids captured from HAR', () => {
   const expectedModels = [
-    'Qwen3.6',
+    'Qwen4-Max',
+    'Qwen4-35B-A3B',
+    'Qwen3.8-Omni-Flash',
     'Qwen3.7-Max',
+    'Qwen3.6',
     'Qwen3.5-Flash',
     'Qwen3-Max',
     'Qwen3-Max-Thinking-Preview',
     'Qwen3-Coder',
   ]
   const expectedMappings = {
-    'Qwen3.6': 'Qwen',
+    'Qwen4-Max': 'Qwen4-Max',
+    'Qwen4-35B-A3B': 'Qwen4-35B-A3B',
+    'Qwen3.8-Omni-Flash': 'Qwen3.8-Omni-Flash',
     'Qwen3.7-Max': 'Qwen3.7-Max',
+    'Qwen3.6': 'Qwen',
     'Qwen3.5-Flash': 'Qwen3.5-Flash',
     'Qwen3-Max': 'Qwen3-Max',
     'Qwen3-Max-Thinking-Preview': 'Qwen3-Max-Thinking-Preview',
@@ -283,6 +301,9 @@ test('domestic Qwen models match the web chat model ids captured from HAR', () =
 
 test('Qwen AI defaults keep only the filtered current web model set', () => {
   const expectedModels = [
+    'Qwen4-Max',
+    'Qwen4-35B-A3B',
+    'Qwen3.8-Omni-Flash',
     'Qwen3.7-Max',
     'Qwen3.6-Plus',
     'Qwen3.6-35B-A3B',
@@ -290,6 +311,9 @@ test('Qwen AI defaults keep only the filtered current web model set', () => {
     'Qwen3-Coder',
   ]
   const expectedMappings = {
+    'Qwen4-Max': 'qwen4-max',
+    'Qwen4-35B-A3B': 'qwen4-35b-a3b',
+    'Qwen3.8-Omni-Flash': 'qwen3.8-omni-flash',
     'Qwen3.7-Max': 'qwen3.7-max',
     'Qwen3.6-Plus': 'qwen3.6-plus',
     'Qwen3.6-35B-A3B': 'qwen3.6-35b-a3b',
@@ -329,6 +353,9 @@ test('Qwen AI defaults keep only the filtered current web model set', () => {
 
 test('Z.ai default models match the latest chat.z.ai HAR model ids', () => {
   const expectedModels = [
+    'GLM-5.4',
+    'GLM-5.3',
+    'GLM-5.2',
     'GLM-5.1',
     'GLM-5-Turbo',
     'GLM-5V-Turbo',
@@ -336,6 +363,9 @@ test('Z.ai default models match the latest chat.z.ai HAR model ids', () => {
     'GLM-4.7',
   ]
   const expectedMappings = {
+    'GLM-5.4': 'GLM-5.4',
+    'GLM-5.3': 'GLM-5.3',
+    'GLM-5.2': 'GLM-5.2',
     'GLM-5.1': 'GLM-5.1',
     'GLM-5-Turbo': 'GLM-5-Turbo',
     'GLM-5V-Turbo': 'GLM-5v-Turbo',
@@ -466,7 +496,9 @@ test('README Supported Providers model lists mirror current defaults with Perple
 })
 
 test('Mimo model names and conversation flow match Xiaomi AI Studio web requests', () => {
-  assert.deepEqual(mimoConfig.supportedModels, ['MiMo-V2.5-Pro', 'MiMo-V2.5', 'MiMo-V2-Flash'])
+  assert.deepEqual(mimoConfig.supportedModels, ['MiMo-V2.6-Pro', 'MiMo-V2.6', 'MiMo-V2.5-Pro', 'MiMo-V2.5', 'MiMo-V2-Flash'])
+  assert.equal(mimoConfig.modelMappings?.['MiMo-V2.6-Pro'], 'mimo-v2.6-pro')
+  assert.equal(mimoConfig.modelMappings?.['MiMo-V2.6'], 'mimo-v2.6')
   assert.equal(mimoConfig.modelMappings?.['MiMo-V2.5-Pro'], 'mimo-v2.5-pro')
   assert.equal(mimoConfig.modelMappings?.['MiMo-V2.5'], 'mimo-v2.5')
   assert.equal(mimoConfig.modelMappings?.['MiMo-V2-Flash'], 'mimo-v2-flash')
@@ -534,12 +566,14 @@ test('DeepSeek locale model labels only describe primary provider models', () =>
   const enData = JSON.parse(en)
 
   assert.deepEqual(zhData.deepseek.models, {
-    'deepseek-v4-flash': 'DeepSeek V4 Flash',
+    'deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
     'deepseek-v4-pro': 'DeepSeek V4 Pro',
+    'deepseek-v4-flash': 'DeepSeek V4 Flash',
   })
   assert.deepEqual(enData.deepseek.models, {
-    'deepseek-v4-flash': 'DeepSeek V4 Flash',
+    'deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
     'deepseek-v4-pro': 'DeepSeek V4 Pro',
+    'deepseek-v4-flash': 'DeepSeek V4 Flash',
   })
   assert.equal('DeepSeek-R1' in zhData.deepseek.models, false)
   assert.equal('deepseek-reasoner' in enData.deepseek.models, false)

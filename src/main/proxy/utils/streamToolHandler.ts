@@ -18,7 +18,6 @@ import {
   parseToolCallsStream as unifiedParseToolCallsStream,
   flushToolCallBuffer as unifiedFlushToolCallBuffer,
   shouldBlockOutput as unifiedShouldBlockOutput,
-  createBaseChunk as unifiedCreateBaseChunk
 } from './toolParser/index'
 
 // Re-export StreamState type for backward compatibility

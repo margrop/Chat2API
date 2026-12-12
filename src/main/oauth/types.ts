@@ -22,7 +22,7 @@ export type OAuthStatus = 'idle' | 'pending' | 'success' | 'error' | 'cancelled'
 /**
  * Token type
  */
-export type TokenType = 'jwt' | 'refresh' | 'access' | 'cookie'
+export type TokenType = 'token' | 'jwt' | 'refresh' | 'access' | 'cookie'
 
 /**
  * OAuth login result
@@ -206,6 +206,26 @@ export const MANUAL_TOKEN_CONFIGS: Record<ProviderType, ManualTokenConfig[]> = {
       placeholder: 'Paste Perplexity cookies or import HAR file',
       description: 'Get cookies from perplexity.ai browser DevTools or import HAR file',
       helpUrl: 'https://www.perplexity.ai',
+    },
+  ],
+  mimo: [
+    {
+      providerType: 'mimo',
+      tokenType: 'cookie',
+      label: 'Service Token & User ID',
+      placeholder: 'Enter serviceToken from aistudio.xiaomimimo.com cookies',
+      description: 'Log in to aistudio.xiaomimimo.com and copy serviceToken / userId from browser cookies',
+      helpUrl: 'https://aistudio.xiaomimimo.com',
+    },
+  ],
+  zai: [
+    {
+      providerType: 'zai',
+      tokenType: 'token',
+      label: 'Auth Token',
+      placeholder: 'Enter token from chat.z.ai',
+      description: 'Log in to chat.z.ai and copy the auth token from Local Storage or Cookies',
+      helpUrl: 'https://chat.z.ai',
     },
   ],
 }

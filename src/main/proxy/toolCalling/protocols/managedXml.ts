@@ -1,3 +1,4 @@
+import type { ToolCall } from '../../types.ts'
 import type { ToolProtocolAdapter } from './base.ts'
 import type { ToolParseContext } from '../types.ts'
 import {
@@ -44,7 +45,7 @@ Tool results will be provided as Chat2API XML result blocks:
     const allowedNames = toolNames(context.tools)
     const rawMatches: string[] = []
     const invalidToolNames: string[] = []
-    const toolCalls = []
+    const toolCalls: ToolCall[] = []
 
     parseBlocks(parseable, {
       blockPattern: /<\|CHAT2API\|tool_calls>([\s\S]*?)<\/\|CHAT2API\|tool_calls>/g,

@@ -4,7 +4,7 @@
  */
 
 import type { Context, Next } from 'koa'
-import { randomUUID } from 'crypto'
+import { randomUUID, timingSafeEqual } from 'crypto'
 import { storeManager } from '../../store/store'
 
 /**
@@ -110,7 +110,13 @@ export async function managementAuthMiddleware(ctx: Context, next: Next): Promis
     return
   }
 
-  if (providedToken !== managementConfig.managementApiSecret) {
+  const providedBuf = Buffer.from(providedToken, 'utf8')
+  const expectedBuf = Buffer.from(managementConfig.managementApiSecret, 'utf8')
+  const isSecretValid =
+    providedBuf.length === expectedBuf.length &&
+    timingSafeEqual(providedBuf, expectedBuf)
+
+  if (!isSecretValid) {
     ctx.status = 401
     ctx.body = createUnauthorizedResponse(
       'Invalid management API secret',
