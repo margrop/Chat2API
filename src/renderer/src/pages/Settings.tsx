@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -12,9 +13,29 @@ import {
 import { useSettingsStore } from '@/stores/settingsStore'
 import { Sun, Settings as SettingsIcon, Database, Shield, Key, CalendarCheck } from 'lucide-react'
 
+const VALID_SETTINGS_TABS = new Set([
+  'appearance',
+  'general',
+  'data',
+  'security',
+  'managementApi',
+  'checkin',
+])
+
 export function Settings() {
   const { t } = useTranslation()
   const { fetchConfig, setConfig } = useSettingsStore()
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  const requestedTab = searchParams.get('tab') || 'appearance'
+  const activeTab = VALID_SETTINGS_TABS.has(requestedTab) ? requestedTab : 'appearance'
+
+  const handleTabChange = (nextTab: string) => {
+    if (!VALID_SETTINGS_TABS.has(nextTab)) return
+    const nextParams = new URLSearchParams(searchParams)
+    nextParams.set('tab', nextTab)
+    setSearchParams(nextParams, { replace: true })
+  }
 
   useEffect(() => {
     void fetchConfig()
@@ -35,7 +56,7 @@ export function Settings() {
         <p className="text-muted-foreground">{t('settings.description')}</p>
       </div>
 
-      <Tabs defaultValue="appearance" className="w-full">
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
         <TabsList className="grid w-full grid-cols-6 h-auto">
           <TabsTrigger value="appearance" className="flex items-center gap-2 py-2">
             <Sun className="h-4 w-4" />

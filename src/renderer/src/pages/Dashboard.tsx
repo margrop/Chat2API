@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useRef } from 'react'
+import { useEffect, useCallback, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Activity, CheckCircle, Clock, Users, RefreshCw } from 'lucide-react'
@@ -30,6 +30,8 @@ export function Dashboard() {
   } = useDashboardStore()
   const { proxyEnabled, setProxyEnabled } = useSettingsStore()
   const hasLoadedRef = useRef(false)
+  const [isTogglingProxy, setIsTogglingProxy] = useState(false)
+  const [proxyActionError, setProxyActionError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!hasLoadedRef.current) {
@@ -64,24 +66,46 @@ export function Dashboard() {
   }, [setProxyEnabled])
 
   const handleToggleProxy = useCallback(async () => {
-    if (!window.electronAPI?.proxy) return
-    
+    if (!window.electronAPI?.proxy || isTogglingProxy) return
+
+    setIsTogglingProxy(true)
+    setProxyActionError(null)
     try {
       if (proxyStatus?.isRunning) {
-        await window.electronAPI.proxy.stop()
-        setProxyEnabled(false)
+        const stopped = await window.electronAPI.proxy.stop()
+        if (stopped) {
+          setProxyEnabled(false)
+        } else {
+          setProxyActionError(t('dashboard.proxyStopFailed'))
+        }
       } else {
-        await window.electronAPI.proxy.start()
-        setProxyEnabled(true)
+        const started = await window.electronAPI.proxy.start()
+        if (started) {
+          setProxyEnabled(true)
+        } else {
+          setProxyEnabled(false)
+          setProxyActionError(t('dashboard.proxyStartFailed'))
+        }
       }
-      refreshData()
+      await refreshData()
     } catch (err) {
       console.error('Failed to toggle proxy:', err)
+      setProxyActionError(
+        proxyStatus?.isRunning
+          ? t('dashboard.proxyStopFailed')
+          : t('dashboard.proxyStartFailed')
+      )
+    } finally {
+      setIsTogglingProxy(false)
     }
-  }, [proxyStatus, setProxyEnabled, refreshData])
+  }, [proxyStatus, isTogglingProxy, setProxyEnabled, refreshData, t])
 
   const handleAddAccount = useCallback(() => {
     navigate('/providers')
+  }, [navigate])
+
+  const handleAutoCheckin = useCallback(() => {
+    navigate('/settings?tab=checkin')
   }, [navigate])
 
   const handleToolCalling = useCallback(() => {
@@ -132,9 +156,9 @@ export function Dashboard() {
         </div>
       )}
 
-      {error && (
+      {(proxyActionError || error) && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-600 dark:border-red-800 dark:bg-red-950 dark:text-red-400">
-          {error}
+          {proxyActionError || error}
         </div>
       )}
 
@@ -186,9 +210,10 @@ export function Dashboard() {
             proxyRunning={proxyStatus?.isRunning ?? proxyEnabled}
             onToggleProxy={handleToggleProxy}
             onAddAccount={handleAddAccount}
+            onAutoCheckin={handleAutoCheckin}
             onToolCalling={handleToolCalling}
             onViewLogs={handleViewLogs}
-            isLoading={isLoading}
+            isLoading={isLoading || isTogglingProxy}
           />
         </div>
       </div>

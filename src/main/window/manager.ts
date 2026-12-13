@@ -1,4 +1,5 @@
-import { BrowserWindow, app, shell } from 'electron'
+import { BrowserWindow, app } from 'electron'
+import { openSafeExternalUrl } from '../utils/safeExternalUrl'
 import { join } from 'path'
 import { storeManager } from '../store/store'
 
@@ -44,7 +45,7 @@ export function createWindow(options: WindowOptions = {}): BrowserWindow {
   })
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url)
+    void openSafeExternalUrl(url)
     return { action: 'deny' }
   })
 
@@ -56,12 +57,12 @@ export function createWindow(options: WindowOptions = {}): BrowserWindow {
     if (isDev) {
       if (!url.startsWith(devUrl)) {
         event.preventDefault()
-        shell.openExternal(url)
+        void openSafeExternalUrl(url)
       }
     } else {
       if (!url.startsWith(prodPrefix)) {
         event.preventDefault()
-        shell.openExternal(url)
+        void openSafeExternalUrl(url)
       }
     }
   })

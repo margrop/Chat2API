@@ -55,7 +55,9 @@
     "justNow": "Just now",
     "minutesAgo": "{{count}}m ago",
     "hoursAgo": "{{count}}h ago",
-    "daysAgo": "{{count}}d ago"
+    "daysAgo": "{{count}}d ago",
+    "proxyStartFailed": "Failed to start proxy service. The configured port may be in use—please check Proxy Settings.",
+    "proxyStopFailed": "Failed to stop proxy service. Please check Logs for details."
   },
   "providers": {
     "title": "Provider Management",
@@ -839,7 +841,8 @@
     "stopProxy": "Stop Proxy",
     "addAccount": "Add Account",
     "toolCalling": "Tool Calling",
-    "viewLogs": "View Logs"
+    "viewLogs": "View Logs",
+    "autoCheckin": "Auto Check-in"
   },
   "statsCard": {
     "vsYesterday": "vs yesterday"

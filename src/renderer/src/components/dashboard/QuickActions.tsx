@@ -3,12 +3,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
-import { Play, Square, Plus, FileText, Zap, Loader2, Wrench } from 'lucide-react'
+import { Play, Square, Plus, FileText, Zap, Loader2, Wrench, CalendarCheck } from 'lucide-react'
 
 export interface QuickActionsProps {
   proxyRunning: boolean
   onToggleProxy: () => void
   onAddAccount: () => void
+  onAutoCheckin?: () => void
   onToolCalling: () => void
   onViewLogs: () => void
   isLoading?: boolean
@@ -19,6 +20,7 @@ export function QuickActions({
   proxyRunning,
   onToggleProxy,
   onAddAccount,
+  onAutoCheckin,
   onToolCalling,
   onViewLogs,
   isLoading,
@@ -75,6 +77,17 @@ export function QuickActions({
           <Plus className="mr-2 h-4 w-4" />
           {t('quickActions.addAccount')}
         </Button>
+
+        {onAutoCheckin && (
+          <Button
+            className="w-full justify-start"
+            variant="outline"
+            onClick={onAutoCheckin}
+          >
+            <CalendarCheck className="mr-2 h-4 w-4" />
+            {t('quickActions.autoCheckin')}
+          </Button>
+        )}
 
         <Button
           className="w-full justify-start"
