@@ -27,7 +27,11 @@
     "build:linux": "npm run build && electron-builder --linux",
     "build:all": "npm run build && electron-builder --win --mac --linux",
     "release": "node scripts/release.js",
-    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.json",
+    "test": "node scripts/run-tests.js unit",
+    "test:e2e": "node scripts/run-tests.js e2e",
+    "test:e2e:http": "node scripts/run-tests.js e2e:http",
+    "test:e2e:electron": "node scripts/run-tests.js e2e:electron"
   },
   "dependencies": {
     "@koa/router": "^15.3.0",
@@ -84,6 +88,7 @@
     "electron": "^33.0.2",
     "electron-builder": "^25.1.8",
     "electron-vite": "^2.3.0",
+    "playwright-core": "^1.52.0",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.14",
     "typescript": "^5.6.3",
