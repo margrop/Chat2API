@@ -219,7 +219,9 @@
     "updateModelsSuccess": "模型列表更新成功",
     "updateModelsFailed": "模型列表更新失败",
     "updateModelsNotSupported": "该供应商不支持动态更新模型",
-    "updatingModels": "正在更新模型列表..."
+    "updatingModels": "正在更新模型列表...",
+    "autoModel": "Auto 模型",
+    "autoModelTarget": "默认路由模型"
   },
   "loginGuide": {
     "getToken": "获取 {{provider}} 凭证",
@@ -795,6 +797,36 @@
         "failed": "签到失败",
         "unsupported": "不支持"
       }
+    },
+    "healthCheck": {
+      "tab": "健康监控",
+      "title": "账号定期健康检查与 Webhook 告警",
+      "description": "定期检查所有已启用渠道下全部账号的有效性，发现失效或异常账号时自动通过 Webhook 推送告警",
+      "enablePeriodic": "启用定期账号健康检查",
+      "enablePeriodicDesc": "按设定间隔自动校验所有渠道账号的凭证有效性",
+      "intervalMinutes": "检查间隔（分钟）",
+      "cooldownMinutes": "相同异常告警冷却（分钟）",
+      "enableWebhook": "启用 Webhook 告警",
+      "enableWebhookDesc": "兼容飞书、钉钉、企业微信、Slack、Discord 及通用 JSON Webhook",
+      "webhookUrl": "Webhook 地址",
+      "webhookSecret": "Webhook 密钥（可选）",
+      "webhookSecretPlaceholder": "可选，通过 X-Chat2API-Secret 请求头发送",
+      "testWebhook": "测试 Webhook",
+      "runNow": "立即检查全部账号",
+      "saved": "健康监控配置已保存",
+      "webhookUrlRequired": "请先填写 Webhook 地址",
+      "webhookTestSuccess": "Webhook 测试消息发送成功",
+      "webhookTestFailed": "Webhook 测试消息发送失败",
+      "allHealthyTitle": "全部账号正常",
+      "issuesFoundTitle": "发现异常账号",
+      "checkSummary": "正常 {{healthy}} 个，异常 {{unhealthy}} 个",
+      "apiHealthTitle": "局域网健康检查接口（/api/health）",
+      "apiHealthDesc": "所有渠道账号正常时返回 HTTP 200（含各渠道正常数量），存在异常账号时返回 HTTP 503（含各渠道正常与错误数量）",
+      "apiHealthHint": "如需在局域网其他设备访问，请将代理监听地址设为 0.0.0.0；支持附加 ?refresh=true 触发实时校验。",
+      "statusOk": "全部渠道账号正常 (HTTP 200)",
+      "statusDegraded": "存在异常账号 (HTTP 503)",
+      "healthyCount": "正常 {{count}}",
+      "unhealthyCount": "异常 {{count}}"
     }
   },
   "common": {

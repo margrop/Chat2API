@@ -3,6 +3,7 @@ import { openSafeExternalUrl } from '../utils/safeExternalUrl'
 import axios from 'axios'
 import { IpcChannels } from './channels'
 import { checkinManager } from '../checkin'
+import { accountHealthManager } from '../health/AccountHealthManager'
 import type { CheckinConfig, CheckinSchedulerStatus } from '../store/types'
 import { storeManager } from '../store/store'
 import { ProviderManager } from '../store/providers'
@@ -1043,6 +1044,33 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
       mainWindow.webContents.send(IpcChannels.CHECKIN_STATUS_CHANGED, status)
     }
   })
+
+  // Account Health Check & Webhook Alerting handlers
+  ipcMain.handle(IpcChannels.HEALTH_CHECK_GET_CONFIG, async () => {
+    return accountHealthManager.getConfig()
+  })
+
+  ipcMain.handle(
+    IpcChannels.HEALTH_CHECK_UPDATE_CONFIG,
+    async (_event, updates) => {
+      return accountHealthManager.updateConfig(updates || {})
+    }
+  )
+
+  ipcMain.handle(IpcChannels.HEALTH_CHECK_GET_REPORT, async () => {
+    return accountHealthManager.buildHealthReport()
+  })
+
+  ipcMain.handle(IpcChannels.HEALTH_CHECK_RUN_NOW, async () => {
+    return accountHealthManager.checkAllAccounts({ triggerWebhook: true, forceWebhook: true })
+  })
+
+  ipcMain.handle(
+    IpcChannels.HEALTH_CHECK_TEST_WEBHOOK,
+    async (_event, webhookUrl: string, webhookSecret?: string) => {
+      return accountHealthManager.sendTestWebhook(webhookUrl, webhookSecret)
+    }
+  )
   
   oauthManager.on('progress', (event) => {
     mainWindow?.webContents.send(IpcChannels.OAUTH_PROGRESS, event)

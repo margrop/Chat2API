@@ -127,6 +127,13 @@ export const IpcChannels = {
   CHECKIN_RUN_NOW: 'checkin:runNow',
   CHECKIN_RUN_ACCOUNT: 'checkin:runAccount',
   CHECKIN_STATUS_CHANGED: 'checkin:statusChanged',
+
+  // Account Health Check & Webhook Alerting
+  HEALTH_CHECK_GET_CONFIG: 'healthCheck:getConfig',
+  HEALTH_CHECK_UPDATE_CONFIG: 'healthCheck:updateConfig',
+  HEALTH_CHECK_GET_REPORT: 'healthCheck:getReport',
+  HEALTH_CHECK_RUN_NOW: 'healthCheck:runNow',
+  HEALTH_CHECK_TEST_WEBHOOK: 'healthCheck:testWebhook',
 } as const
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels]

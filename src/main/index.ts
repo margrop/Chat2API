@@ -8,6 +8,7 @@ import { storeManager } from './store/store'
 import { proxyStatusManager } from './proxy/status'
 import { proxyServer } from './proxy/server'
 import { checkinManager } from './checkin'
+import { accountHealthManager } from './health/AccountHealthManager'
 
 // Prevent uncaught exceptions from crashing the app
 process.on('uncaughtException', (error) => {
@@ -102,6 +103,7 @@ async function setupApp(): Promise<void> {
 
   await registerIpcHandlers(mainWindow)
   checkinManager.start()
+  accountHealthManager.start()
 
   trayManager = createTrayManager(mainWindow)
   trayManager.updateProxyStatus(proxyStatusManager.getRunningStatus().isRunning)
@@ -134,6 +136,7 @@ async function loadAppContent(mainWindow: BrowserWindow): Promise<void> {
 function cleanup(): void {
   console.log('Application is exiting, performing cleanup...')
   checkinManager.stop()
+  accountHealthManager.stop()
   if (proxyServer.isRunning()) {
     void proxyServer.stop().catch((err) => {
       console.error('Failed to stop proxy server during cleanup:', err)

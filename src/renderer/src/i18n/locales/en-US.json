@@ -219,7 +219,9 @@
     "updateModelsSuccess": "Model list updated successfully",
     "updateModelsFailed": "Failed to update model list",
     "updateModelsNotSupported": "This provider does not support dynamic model updates",
-    "updatingModels": "Updating model list..."
+    "updatingModels": "Updating model list...",
+    "autoModel": "Auto Model",
+    "autoModelTarget": "Target Model"
   },
   "loginGuide": {
     "getToken": "Get {{provider}} Credentials",
@@ -795,6 +797,36 @@
         "failed": "Failed",
         "unsupported": "Unsupported"
       }
+    },
+    "healthCheck": {
+      "tab": "Health Monitor",
+      "title": "Periodic Account Health Check & Webhook Alerts",
+      "description": "Periodically validate all accounts across enabled providers and send webhook alerts when invalid or unhealthy accounts are detected",
+      "enablePeriodic": "Enable periodic health check",
+      "enablePeriodicDesc": "Automatically validate credentials for all provider accounts on a schedule",
+      "intervalMinutes": "Check Interval (minutes)",
+      "cooldownMinutes": "Duplicate Alert Cooldown (minutes)",
+      "enableWebhook": "Enable Webhook Alerts",
+      "enableWebhookDesc": "Compatible with Feishu/Lark, DingTalk, WeCom, Slack, Discord, and generic JSON webhooks",
+      "webhookUrl": "Webhook URL",
+      "webhookSecret": "Webhook Secret (optional)",
+      "webhookSecretPlaceholder": "Optional, sent via X-Chat2API-Secret header",
+      "testWebhook": "Test Webhook",
+      "runNow": "Check All Now",
+      "saved": "Health monitor configuration saved",
+      "webhookUrlRequired": "Please enter a Webhook URL first",
+      "webhookTestSuccess": "Test webhook delivered successfully",
+      "webhookTestFailed": "Failed to deliver test webhook",
+      "allHealthyTitle": "All Accounts Healthy",
+      "issuesFoundTitle": "Unhealthy Accounts Detected",
+      "checkSummary": "{{healthy}} healthy, {{unhealthy}} unhealthy",
+      "apiHealthTitle": "LAN Health Endpoint (/api/health)",
+      "apiHealthDesc": "Returns HTTP 200 with per-provider healthy counts when all accounts are healthy, or HTTP 503 with healthy and error counts when any account is unhealthy",
+      "apiHealthHint": "Set proxy host to 0.0.0.0 to allow LAN access; append ?refresh=true to force live re-validation.",
+      "statusOk": "All provider accounts healthy (HTTP 200)",
+      "statusDegraded": "Unhealthy accounts detected (HTTP 503)",
+      "healthyCount": "{{count}} healthy",
+      "unhealthyCount": "{{count}} error"
     }
   },
   "common": {

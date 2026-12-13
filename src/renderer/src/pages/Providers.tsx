@@ -139,6 +139,24 @@ export function Providers() {
     return true
   })
 
+  const handleUpdateAutoModel = async (
+    id: string,
+    updates: { autoModelEnabled?: boolean; autoModelIndex?: number }
+  ) => {
+    try {
+      const updated = await window.electronAPI.providers.update(id, updates)
+      if (updated) {
+        store.updateProvider(id, updates)
+      }
+    } catch (error) {
+      toast({
+        title: t('common.error'),
+        description: error instanceof Error ? error.message : String(error),
+        variant: 'destructive',
+      })
+    }
+  }
+
   const handleToggleProvider = async (id: string, enabled: boolean) => {
     try {
       await window.electronAPI.providers.update(id, { enabled })
@@ -704,6 +722,7 @@ export function Providers() {
                 onManageAccounts={handleManageAccounts}
                 onUpdateModels={handleUpdateModels}
                 onManageModels={handleManageModels}
+                onUpdateAutoModel={handleUpdateAutoModel}
               />
             ))}
           </div>
