@@ -17,6 +17,9 @@ import type {
   EffectiveModel,
   CheckinConfig,
   CheckinSchedulerStatus,
+  AccountHealthCheckConfig,
+  AccountHealthReport,
+  WebhookTestResult,
 } from '../shared/types'
 
 const proxyAPI = {
@@ -698,6 +701,23 @@ const checkinAPI = {
   },
 }
 
+const healthCheckAPI = {
+  getConfig: (): Promise<AccountHealthCheckConfig> =>
+    ipcRenderer.invoke(IpcChannels.HEALTH_CHECK_GET_CONFIG),
+
+  updateConfig: (updates: Partial<AccountHealthCheckConfig>): Promise<AccountHealthCheckConfig> =>
+    ipcRenderer.invoke(IpcChannels.HEALTH_CHECK_UPDATE_CONFIG, updates),
+
+  getReport: (): Promise<AccountHealthReport> =>
+    ipcRenderer.invoke(IpcChannels.HEALTH_CHECK_GET_REPORT),
+
+  runNow: (): Promise<AccountHealthReport> =>
+    ipcRenderer.invoke(IpcChannels.HEALTH_CHECK_RUN_NOW),
+
+  testWebhook: (webhookUrl: string, webhookSecret?: string): Promise<WebhookTestResult> =>
+    ipcRenderer.invoke(IpcChannels.HEALTH_CHECK_TEST_WEBHOOK, webhookUrl, webhookSecret),
+}
+
 const trayAPI = {
   openDashboard: (): void => 
     ipcRenderer.send('tray:open-dashboard'),
@@ -726,6 +746,7 @@ const electronAPI = {
   contextManagement: contextManagementAPI,
   toolCalling: toolCallingAPI,
   checkin: checkinAPI,
+  healthCheck: healthCheckAPI,
   tray: trayAPI,
   
   on: (channel: string, callback: (...args: unknown[]) => void) => {

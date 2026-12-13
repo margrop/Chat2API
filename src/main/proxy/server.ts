@@ -14,6 +14,7 @@ import managementRoutes from './routes/management'
 import { proxyStatusManager } from './status'
 import { storeManager } from '../store/store'
 import { sessionManager } from './sessionManager'
+import { accountHealthManager, buildApiHealthResponse } from '../health/AccountHealthManager'
 
 const SLOW_REQUEST_THRESHOLD_MS = 30000
 const API_KEY_USAGE_FLUSH_INTERVAL_MS = 5000
@@ -75,7 +76,7 @@ export class ProxyServer {
     // API Key validation middleware
     this.app.use(async (ctx, next) => {
       // Skip paths that don't require authentication
-      const publicPaths = ['/', '/health', '/stats']
+      const publicPaths = ['/', '/health', '/api/health', '/stats']
       if (publicPaths.includes(ctx.path)) {
         await next()
         return
@@ -175,6 +176,7 @@ export class ProxyServer {
           'GET /v1/models',
           'GET /v1/models/:model',
           'POST /v1/completions',
+          'GET /api/health',
         ],
       }
     })
@@ -193,6 +195,17 @@ export class ProxyServer {
           activeConnections: statistics.activeConnections,
         },
       }
+    })
+
+    this.router.get('/api/health', async (ctx) => {
+      const shouldRefresh = ctx.query.refresh === 'true' || ctx.query.refresh === '1'
+      const report = shouldRefresh
+        ? await accountHealthManager.checkAllAccounts({ triggerWebhook: false })
+        : accountHealthManager.buildHealthReport()
+      const { statusCode, body } = buildApiHealthResponse(report)
+      ctx.status = statusCode
+      ctx.set('Content-Type', 'application/json')
+      ctx.body = body
     })
 
     this.router.get('/stats', async (ctx) => {

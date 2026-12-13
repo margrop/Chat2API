@@ -56,6 +56,56 @@ export interface CheckinConfig {
   providerOverrides?: Record<string, boolean>
 }
 
+export interface AccountHealthCheckConfig {
+  enabled: boolean
+  intervalMinutes: number
+  webhookEnabled: boolean
+  webhookUrl: string
+  webhookSecret?: string
+  webhookCooldownMinutes?: number
+}
+
+export interface HealthCheckAccountIssue {
+  accountId: string
+  accountName: string
+  status: AccountStatus
+  errorMessage?: string
+  lastChecked?: number
+}
+
+export interface HealthCheckProviderSummary {
+  providerId: string
+  providerName: string
+  enabled: boolean
+  totalAccounts: number
+  healthyAccounts: number
+  unhealthyAccounts: number
+  status: 'healthy' | 'unhealthy' | 'empty'
+  errorAccounts?: HealthCheckAccountIssue[]
+}
+
+export interface AccountHealthReport {
+  status: 'ok' | 'degraded'
+  healthy: boolean
+  checkedAt: number
+  lastScheduledCheckAt?: number
+  summary: {
+    totalProviders: number
+    healthyProviders: number
+    unhealthyProviders: number
+    totalAccounts: number
+    healthyAccounts: number
+    unhealthyAccounts: number
+  }
+  providers: HealthCheckProviderSummary[]
+}
+
+export interface WebhookTestResult {
+  success: boolean
+  statusCode?: number
+  error?: string
+}
+
 export interface CheckinSchedulerStatus {
   enabled: boolean
   running: boolean
@@ -129,6 +179,8 @@ export interface Provider {
   status?: ProviderStatus
   lastStatusCheck?: number
   credentialFields?: CredentialField[]
+  autoModelEnabled?: boolean
+  autoModelIndex?: number
 }
 
 export interface ModelMapping {
@@ -224,6 +276,7 @@ export interface AppConfig {
   managementApi: ManagementApiConfig
   contextManagement?: ContextManagementConfig
   checkinConfig?: CheckinConfig
+  accountHealthCheck?: AccountHealthCheckConfig
   language?: 'zh-CN' | 'en-US'
 }
 

@@ -6,6 +6,13 @@
 import { Account, Provider, LoadBalanceStrategy } from '../store/types'
 import { AccountSelection } from './types'
 import { storeManager } from '../store/store'
+import {
+  AUTO_MODEL_ID,
+  interleaveCandidatesByProvider,
+  isAutoModelName,
+  isProviderAutoModelEnabled,
+  resolveProviderAutoModel,
+} from './utils/autoModel'
 
 /**
  * Load Balancer
@@ -97,7 +104,7 @@ export class LoadBalancer {
       return this.selectFillFirst(pool)
     }
 
-    return this.selectRoundRobin(pool)
+    return this.selectRoundRobin(pool, isAutoModelName(model) ? '__auto__' : undefined)
   }
 
   /**
@@ -111,14 +118,29 @@ export class LoadBalancer {
   ): AccountSelection[] {
     const providers = storeManager.getProviders().filter(p => p.enabled)
     const candidates: AccountSelection[] = []
+    const isAuto = isAutoModelName(model)
 
     for (const provider of providers) {
       if (preferredProviderId && provider.id !== preferredProviderId) {
         continue
       }
 
-      if (!this.providerSupportsModel(provider, model)) {
-        continue
+      let resolvedActualModel: string | null = null
+      if (isAuto) {
+        if (!isProviderAutoModelEnabled(provider)) {
+          continue
+        }
+        const effectiveModels = storeManager.getEffectiveModels(provider.id)
+        const autoTarget = resolveProviderAutoModel(provider, effectiveModels)
+        if (!autoTarget) {
+          continue
+        }
+        resolvedActualModel = autoTarget.actualModelId
+      } else {
+        if (!this.providerSupportsModel(provider, model)) {
+          continue
+        }
+        resolvedActualModel = this.mapModel(model, provider)
       }
 
       const accounts = storeManager.getAccountsByProviderId(provider.id, true)
@@ -132,12 +154,12 @@ export class LoadBalancer {
         candidates.push({
           account,
           provider,
-          actualModel: this.mapModel(model, provider),
+          actualModel: resolvedActualModel,
         })
       }
     }
 
-    return candidates
+    return isAuto ? interleaveCandidatesByProvider(candidates) : candidates
   }
 
   /**
@@ -249,9 +271,9 @@ export class LoadBalancer {
   /**
    * Round Robin strategy
    */
-  private selectRoundRobin(candidates: AccountSelection[]): AccountSelection {
+  private selectRoundRobin(candidates: AccountSelection[], customKey?: string): AccountSelection {
     const providerIds = [...new Set(candidates.map(c => c.provider.id))]
-    const key = providerIds.join(',')
+    const key = customKey ? `${customKey}:${providerIds.join(',')}` : providerIds.join(',')
 
     const currentIndex = this.roundRobinIndex.get(key) || 0
     const selected = candidates[currentIndex % candidates.length]
@@ -339,17 +361,21 @@ export class LoadBalancer {
     const providers = storeManager.getProviders().filter(p => p.enabled)
     const models = new Set<string>()
 
+    let autoAvailable = false
     for (const provider of providers) {
       const accounts = storeManager.getAccountsByProviderId(provider.id)
         .filter(account => this.isAccountAvailable(account))
 
       if (accounts.length > 0) {
         const effectiveModels = storeManager.getEffectiveModels(provider.id)
+        if (isProviderAutoModelEnabled(provider) && effectiveModels.length > 0) {
+          autoAvailable = true
+        }
         effectiveModels.forEach(m => models.add(m.displayName))
       }
     }
 
-    return [...models]
+    return autoAvailable ? [AUTO_MODEL_ID, ...models] : [...models]
   }
 }
 

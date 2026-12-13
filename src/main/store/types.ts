@@ -3,7 +3,18 @@
  * Defines core data structures for accounts, providers, and configuration
  */
 
-import type { ProviderStatus, CheckinConfig, CheckinRecord, CheckinStatus, CheckinSchedulerStatus } from '../../shared/types'
+import type {
+  ProviderStatus,
+  CheckinConfig,
+  CheckinRecord,
+  CheckinStatus,
+  CheckinSchedulerStatus,
+  AccountHealthCheckConfig,
+  HealthCheckAccountIssue,
+  HealthCheckProviderSummary,
+  AccountHealthReport,
+  WebhookTestResult,
+} from '../../shared/types'
 import type { LegacyToolPromptConfig, ToolCallingConfig } from '../../shared/toolCalling.ts'
 import { DEFAULT_TOOL_CALLING_CONFIG } from '../../shared/toolCalling.ts'
 
@@ -160,6 +171,10 @@ export interface Provider {
   lastStatusCheck?: number
   /** Credential field configuration */
   credentialFields?: CredentialField[]
+  /** Whether this provider participates in Auto model routing (default: true) */
+  autoModelEnabled?: boolean
+  /** 0-based model index in effective models list routed by Auto model (default: 0) */
+  autoModelIndex?: number
 }
 
 /**
@@ -227,6 +242,8 @@ export interface AppConfig {
   contextManagement: ContextManagementConfig
   /** Auto check-in configuration */
   checkinConfig?: CheckinConfig
+  /** Periodic account health check and webhook alerting configuration */
+  accountHealthCheck?: AccountHealthCheckConfig
   /** UI language */
   language?: 'zh-CN' | 'en-US'
 }
@@ -364,7 +381,15 @@ export interface SessionConfig {
   maxSessionsPerAccount: number
 }
 
-export type { LegacyToolPromptConfig, ToolCallingConfig }
+export type {
+  LegacyToolPromptConfig,
+  ToolCallingConfig,
+  AccountHealthCheckConfig,
+  HealthCheckAccountIssue,
+  HealthCheckProviderSummary,
+  AccountHealthReport,
+  WebhookTestResult,
+}
 
 /**
  * Management API Configuration Interface
@@ -826,6 +851,18 @@ export function sanitizeDeepSeekModelOverrides(
 /**
  * Default Application Configuration
  */
+/**
+ * Default Account Health Check Configuration
+ */
+export const DEFAULT_ACCOUNT_HEALTH_CHECK_CONFIG: AccountHealthCheckConfig = {
+  enabled: true,
+  intervalMinutes: 30,
+  webhookEnabled: false,
+  webhookUrl: '',
+  webhookSecret: '',
+  webhookCooldownMinutes: 30,
+}
+
 export const DEFAULT_CONFIG: AppConfig = {
   proxyPort: 8080,
   proxyHost: '127.0.0.1',
@@ -850,6 +887,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   managementApi: DEFAULT_MANAGEMENT_API_CONFIG,
   contextManagement: DEFAULT_CONTEXT_MANAGEMENT_CONFIG,
   checkinConfig: DEFAULT_CHECKIN_CONFIG,
+  accountHealthCheck: DEFAULT_ACCOUNT_HEALTH_CHECK_CONFIG,
 }
 
 /**

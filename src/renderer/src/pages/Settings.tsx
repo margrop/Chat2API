@@ -9,9 +9,10 @@ import {
   SecuritySettings,
   ManagementApiSettings,
   CheckinSettings,
+  HealthCheckSettings,
 } from '@/components/settings'
 import { useSettingsStore } from '@/stores/settingsStore'
-import { Sun, Settings as SettingsIcon, Database, Shield, Key, CalendarCheck } from 'lucide-react'
+import { Sun, Settings as SettingsIcon, Database, Shield, Key, CalendarCheck, Activity } from 'lucide-react'
 
 const VALID_SETTINGS_TABS = new Set([
   'appearance',
@@ -20,6 +21,7 @@ const VALID_SETTINGS_TABS = new Set([
   'security',
   'managementApi',
   'checkin',
+  'healthCheck',
 ])
 
 export function Settings() {
@@ -57,7 +59,7 @@ export function Settings() {
       </div>
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
-        <TabsList className="grid w-full grid-cols-6 h-auto">
+        <TabsList className="grid w-full grid-cols-7 h-auto">
           <TabsTrigger value="appearance" className="flex items-center gap-2 py-2">
             <Sun className="h-4 w-4" />
             <span className="hidden sm:inline">{t('settings.appearance')}</span>
@@ -81,6 +83,10 @@ export function Settings() {
           <TabsTrigger value="checkin" className="flex items-center gap-2 py-2">
             <CalendarCheck className="h-4 w-4" />
             <span className="hidden sm:inline">{t('settings.checkin.tab')}</span>
+          </TabsTrigger>
+          <TabsTrigger value="healthCheck" className="flex items-center gap-2 py-2">
+            <Activity className="h-4 w-4" />
+            <span className="hidden sm:inline">{t('settings.healthCheck.tab')}</span>
           </TabsTrigger>
         </TabsList>
 
@@ -106,6 +112,10 @@ export function Settings() {
 
         <TabsContent value="checkin" className="mt-6">
           <CheckinSettings />
+        </TabsContent>
+
+        <TabsContent value="healthCheck" className="mt-6">
+          <HealthCheckSettings />
         </TabsContent>
       </Tabs>
     </div>

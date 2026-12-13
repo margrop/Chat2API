@@ -21,7 +21,8 @@ import {
   LogIn,
   Info,
   Download,
-  Settings
+  Settings,
+  Sparkles
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Provider, ProviderStatus } from '@/types/electron'
@@ -73,6 +74,7 @@ interface ProviderCardProps {
   onManageAccounts: (id: string) => void
   onUpdateModels?: (id: string) => void
   onManageModels?: (id: string) => void
+  onUpdateAutoModel?: (id: string, updates: { autoModelEnabled?: boolean; autoModelIndex?: number }) => void
   className?: string
 }
 
@@ -95,6 +97,7 @@ export function ProviderCard({
   onManageAccounts,
   onUpdateModels,
   onManageModels,
+  onUpdateAutoModel,
   className,
 }: ProviderCardProps) {
   const { t } = useTranslation()
@@ -260,6 +263,40 @@ export function ProviderCard({
             )}
           </Button>
         </div>
+        {onUpdateAutoModel && (
+          <div className="mt-3 pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="text-muted-foreground font-medium">{t('providers.autoModel')}</span>
+              <Switch
+                checked={provider.autoModelEnabled !== false}
+                onCheckedChange={(checked) =>
+                  onUpdateAutoModel(provider.id, { autoModelEnabled: checked })
+                }
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground">{t('providers.autoModelTarget')}</span>
+              <select
+                className="h-7 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-50 max-w-[220px]"
+                disabled={provider.autoModelEnabled === false || !(provider.supportedModels?.length)}
+                value={Math.min(
+                  Math.max(0, provider.autoModelIndex ?? 0),
+                  Math.max(0, (provider.supportedModels?.length || 1) - 1)
+                )}
+                onChange={(e) =>
+                  onUpdateAutoModel(provider.id, { autoModelIndex: Number(e.target.value) || 0 })
+                }
+              >
+                {(provider.supportedModels || []).map((modelName, idx) => (
+                  <option key={`${modelName}-${idx}`} value={idx}>
+                    #{idx + 1} {modelName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   )

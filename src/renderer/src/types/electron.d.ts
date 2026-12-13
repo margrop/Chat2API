@@ -22,6 +22,11 @@ import type {
   ToolCallingConfig,
   LegacyToolPromptConfig,
   EffectiveModel,
+  AccountHealthCheckConfig,
+  HealthCheckAccountIssue,
+  HealthCheckProviderSummary,
+  AccountHealthReport,
+  WebhookTestResult,
 } from '../../../shared/types'
 
 export type { 
@@ -48,6 +53,11 @@ export type {
   ToolCallingConfig,
   LegacyToolPromptConfig,
   EffectiveModel,
+  AccountHealthCheckConfig,
+  HealthCheckAccountIssue,
+  HealthCheckProviderSummary,
+  AccountHealthReport,
+  WebhookTestResult,
 }
 
 export interface CustomProviderFormData {
@@ -506,6 +516,14 @@ interface CheckinAPI {
   onStatusChanged: (callback: (status: CheckinSchedulerStatus) => void) => () => void
 }
 
+interface HealthCheckAPI {
+  getConfig: () => Promise<AccountHealthCheckConfig>
+  updateConfig: (updates: Partial<AccountHealthCheckConfig>) => Promise<AccountHealthCheckConfig>
+  getReport: () => Promise<AccountHealthReport>
+  runNow: () => Promise<AccountHealthReport>
+  testWebhook: (webhookUrl: string, webhookSecret?: string) => Promise<WebhookTestResult>
+}
+
 interface ToolCallingAPI {
   getStatus: () => Promise<unknown>
   runSmoke: (input: { clientAdapterId: string }) => Promise<{ success: boolean; data?: unknown; error?: { message?: string } }>
@@ -528,6 +546,7 @@ interface ElectronAPI {
   contextManagement: ContextManagementAPI
   toolCalling: ToolCallingAPI
   checkin: CheckinAPI
+  healthCheck: HealthCheckAPI
   tray: TrayAPI
   on: (channel: string, callback: (...args: unknown[]) => void) => () => void
   send: (channel: string, ...args: unknown[]) => void
