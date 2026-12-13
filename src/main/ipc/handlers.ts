@@ -1,4 +1,5 @@
-import { ipcMain, app, BrowserWindow, shell } from 'electron'
+import { ipcMain, app, BrowserWindow } from 'electron'
+import { openSafeExternalUrl } from '../utils/safeExternalUrl'
 import axios from 'axios'
 import { IpcChannels } from './channels'
 import { checkinManager } from '../checkin'
@@ -10,7 +11,7 @@ import { ProviderChecker } from '../providers/checker'
 import { CustomProviderManager } from '../providers/custom'
 import { getBuiltinProviders, getBuiltinProvider } from '../providers/builtin'
 import { oauthManager } from '../oauth/manager'
-import { ProxyServer } from '../proxy/server'
+import { proxyServer } from '../proxy/server'
 import { proxyStatusManager } from '../proxy/status'
 import { sessionManager } from '../proxy/sessionManager'
 import { TrayManager } from '../tray/TrayManager'
@@ -30,7 +31,6 @@ import type { Provider, Account, ProxyStatus, ProviderCheckResult, OAuthResult, 
 import type { SystemPrompt, SessionConfig, SessionRecord, ManagementApiConfig } from '../store/types'
 import type { ProviderType } from '../oauth/types'
 
-let proxyServer: ProxyServer | null = null
 let proxyStartTime: number | null = null
 const updaterManager = UpdaterManager.getInstance()
 
@@ -86,7 +86,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
 
   const startProxyServer = async (port?: number): Promise<boolean> => {
     try {
-      if (proxyServer) {
+      if (proxyServer.isRunning()) {
         console.log('Proxy server is already running')
         return true
       }
@@ -95,7 +95,6 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
       const proxyPort = port || currentConfig.proxyPort
       const proxyHost = currentConfig.proxyHost || '127.0.0.1'
 
-      proxyServer = new ProxyServer()
       const success = await proxyServer.start(proxyPort, proxyHost)
 
       if (success) {
@@ -109,21 +108,18 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
         }
         broadcastProxyStatus(status)
         TrayManager.getInstance().updateProxyStatus(true)
-      } else {
-        proxyServer = null
       }
 
       return success
     } catch (error) {
       console.error('Failed to start proxy:', error)
-      proxyServer = null
       return false
     }
   }
 
   const stopProxyServer = async (): Promise<boolean> => {
     try {
-      if (!proxyServer) {
+      if (!proxyServer.isRunning()) {
         return true
       }
 
@@ -137,7 +133,6 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
           uptime: proxyStartTime ? Date.now() - proxyStartTime : 0,
           connections: 0,
         }
-        proxyServer = null
         proxyStartTime = null
         broadcastProxyStatus(status)
         TrayManager.getInstance().updateProxyStatus(false)
@@ -175,7 +170,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
   })
 
   ipcMain.handle(IpcChannels.PROXY_GET_STATUS, async (): Promise<ProxyStatus> => {
-    const isRunning = proxyServer !== null
+    const isRunning = proxyServer.isRunning()
     const port = proxyStatusManager.getPort()
     const host = isRunning
       ? proxyStatusManager.getHost()
@@ -856,13 +851,9 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
   })
 
   ipcMain.handle(IpcChannels.APP_OPEN_EXTERNAL, async (_, url: string): Promise<void> => {
-    console.log('[APP_OPEN_EXTERNAL] Opening URL:', url)
-    try {
-      await shell.openExternal(url)
-      console.log('[APP_OPEN_EXTERNAL] Successfully opened')
-    } catch (error) {
-      console.error('[APP_OPEN_EXTERNAL] Error:', error)
-      throw error
+    const opened = await openSafeExternalUrl(url)
+    if (!opened) {
+      throw new Error('Blocked unsafe external URL protocol')
     }
   })
 
@@ -1059,7 +1050,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
 }
 
 export function getProxyStatus(): ProxyStatus {
-  const isRunning = proxyServer !== null
+  const isRunning = proxyServer.isRunning()
   const port = proxyStatusManager.getPort()
   const host = isRunning
     ? proxyStatusManager.getHost()

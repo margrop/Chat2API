@@ -55,7 +55,9 @@
     "justNow": "刚刚",
     "minutesAgo": "{{count}}分钟前",
     "hoursAgo": "{{count}}小时前",
-    "daysAgo": "{{count}}天前"
+    "daysAgo": "{{count}}天前",
+    "proxyStartFailed": "启动代理服务失败，请检查端口是否被占用并在“代理设置”中调整端口。",
+    "proxyStopFailed": "停止代理服务失败，请查看日志了解详情。"
   },
   "providers": {
     "title": "供应商管理",
@@ -839,7 +841,8 @@
     "stopProxy": "停止代理",
     "addAccount": "添加账户",
     "toolCalling": "工具调用",
-    "viewLogs": "查看日志"
+    "viewLogs": "查看日志",
+    "autoCheckin": "自动签到"
   },
   "statsCard": {
     "vsYesterday": "较昨日"

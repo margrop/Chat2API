@@ -6,6 +6,7 @@ import { registerIpcHandlers } from './ipc/handlers'
 import { UpdaterManager } from './updater'
 import { storeManager } from './store/store'
 import { proxyStatusManager } from './proxy/status'
+import { proxyServer } from './proxy/server'
 import { checkinManager } from './checkin'
 
 // Prevent uncaught exceptions from crashing the app
@@ -65,7 +66,15 @@ async function initializeApp(): Promise<void> {
   app.on('activate', () => {
     const mainWindow = getMainWindow()
     if (!mainWindow) {
-      createWindow()
+      const recreated = createWindow({
+        width: 1200,
+        height: 800,
+        minWidth: 800,
+        minHeight: 600,
+        title: 'Chat2API',
+        show: false,
+      })
+      void loadAppContent(recreated)
     } else {
       mainWindow.show()
     }
@@ -125,6 +134,11 @@ async function loadAppContent(mainWindow: BrowserWindow): Promise<void> {
 function cleanup(): void {
   console.log('Application is exiting, performing cleanup...')
   checkinManager.stop()
+  if (proxyServer.isRunning()) {
+    void proxyServer.stop().catch((err) => {
+      console.error('Failed to stop proxy server during cleanup:', err)
+    })
+  }
   storeManager.flushPendingWrites()
   const updaterManager = UpdaterManager.getInstance()
   updaterManager.destroy()
