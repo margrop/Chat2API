@@ -19,23 +19,24 @@ const DEEPSEEK_API_BASE = 'https://chat.deepseek.com'
 
 const FAKE_HEADERS = {
   Accept: '*/*',
-  'Accept-Encoding': 'gzip, deflate, br, zstd',
+  'Accept-Encoding': 'gzip, deflate, br',
   'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
   Origin: DEEPSEEK_API_BASE,
   Pragma: 'no-cache',
   Priority: 'u=1, i',
   Referer: `${DEEPSEEK_API_BASE}/`,
-  'Sec-Ch-Ua': '"Chromium";v="134", "Not:A-Brand";v="24", "Google Chrome";v="134"',
+  'Sec-Ch-Ua': '"Not/A)Brand";v="99", "Chromium";v="148"',
   'Sec-Ch-Ua-Mobile': '?0',
   'Sec-Ch-Ua-Platform': '"macOS"',
   'Sec-Fetch-Dest': 'empty',
   'Sec-Fetch-Mode': 'cors',
   'Sec-Fetch-Site': 'same-origin',
-  'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36',
-  'X-App-Version': '20241129.1',
-  'X-Client-Locale': 'zh-CN',
+  'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36',
+  'X-App-Version': '2.0.0',
+  'X-Client-Locale': 'zh_CN',
   'X-Client-Platform': 'web',
-  'X-Client-Version': '1.6.1',
+  'x-Client-Timezone-Offset': '28800',
+  'X-Client-Version': '2.0.0',
 }
 
 export class DeepSeekAdapter extends BaseOAuthAdapter {
@@ -130,7 +131,15 @@ export class DeepSeekAdapter extends BaseOAuthAdapter {
    * Validate token validity
    */
   async validateToken(credentials: Record<string, string>): Promise<TokenValidationResult> {
-    const token = credentials.token || credentials.userToken
+    let token = (credentials.token || credentials.userToken || '').trim()
+    if (token.startsWith('{') && token.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(token)
+        token = typeof parsed?.value === 'string' ? parsed.value.trim() : ''
+      } catch {
+        // keep original token
+      }
+    }
     
     if (!token) {
       return {
@@ -159,7 +168,7 @@ export class DeepSeekAdapter extends BaseOAuthAdapter {
       }
       
       // DeepSeek API returns: { code: 0, msg: '', data: { biz_code: 0, biz_msg: '', biz_data: { ... } } }
-      const bizData = response.data?.data?.biz_data
+      const bizData = response.data?.data?.biz_data || response.data?.biz_data
       
       if (!bizData) {
         return {
@@ -174,7 +183,7 @@ export class DeepSeekAdapter extends BaseOAuthAdapter {
         accountInfo: {
           userId: bizData.id,
           email: bizData.email,
-          name: bizData.name,
+          name: bizData.id_profile?.name || bizData.name || bizData.mobile_number || bizData.email,
         },
       }
     } catch (error) {

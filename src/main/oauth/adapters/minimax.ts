@@ -20,7 +20,7 @@ const MINIMAX_API_BASE = 'https://agent.minimaxi.com'
 
 const FAKE_HEADERS = {
   Accept: 'application/json, text/plain, */*',
-  'Accept-Encoding': 'gzip, deflate, br, zstd',
+  'Accept-Encoding': 'gzip, deflate, br',
   'Accept-Language': 'zh-CN,zh;q=0.9',
   'Cache-Control': 'no-cache',
   Origin: MINIMAX_API_BASE,

@@ -3,7 +3,7 @@
  * Manages authentication flows for providers, including local callback server and browser login
  */
 
-import { BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { openSafeExternalUrl } from '../utils/safeExternalUrl'
 import http from 'http'
 import { EventEmitter } from 'events'
@@ -22,6 +22,7 @@ import { inAppLoginManager, InAppLoginResult } from './inAppLogin'
 
 const DEFAULT_CALLBACK_PORT = 8311
 const DEFAULT_TIMEOUT = 300000 // 5 minutes
+const FAILED_VALIDATION_COOLDOWN_MS = 5000 // Retry failed validation after cooldown in case of transient errors
 
 /**
  * OAuth Manager class
@@ -271,8 +272,80 @@ export class OAuthManager extends EventEmitter {
         this.mainWindow.restore()
       }
       this.mainWindow.show()
+      if (typeof this.mainWindow.moveTop === 'function') {
+        this.mainWindow.moveTop()
+      }
       this.mainWindow.focus()
+      if (process.platform === 'darwin' && typeof app?.focus === 'function') {
+        app.focus({ steal: true })
+      }
     }
+  }
+
+  /**
+   * Fallback token validation using the active login window's Electron session.
+   * Handles cases where Node.js axios cannot reach the provider (e.g. macOS system proxy,
+   * TLS fingerprinting, or session cookies required by the endpoint) even though the user
+   * has already logged in inside the BrowserWindow.
+   */
+  private async validateViaLoginSession(
+    providerType: ProviderType,
+    credentials: Record<string, string>
+  ): Promise<TokenValidationResult | null> {
+    if (providerType === 'deepseek') {
+      const token = credentials.token || credentials.userToken
+      if (!token) return null
+      const res = await inAppLoginManager.fetchWithSession(
+        'https://chat.deepseek.com/api/v0/users/current',
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: '*/*',
+          },
+        }
+      )
+      if (!res || res.status !== 200 || !res.data) return null
+      const bizData = res.data?.data?.biz_data || res.data?.biz_data
+      if (!bizData) return null
+      return {
+        valid: true,
+        tokenType: 'access',
+        accountInfo: {
+          userId: bizData.id,
+          email: bizData.email,
+          name: bizData.id_profile?.name || bizData.name || bizData.mobile_number || bizData.email,
+        },
+      }
+    }
+
+    if (providerType === 'kimi') {
+      const token = credentials.accessToken || credentials.token || credentials['kimi-auth'] || credentials.access_token
+      if (!token) return null
+      const res = await inAppLoginManager.fetchWithSession(
+        'https://www.kimi.com/apiv2/kimi.gateway.order.v1.SubscriptionService/GetSubscription',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            'Connect-Protocol-Version': '1',
+          },
+          body: '{}',
+        }
+      )
+      if (!res || res.status !== 200 || !res.data?.subscription) return null
+      return {
+        valid: true,
+        tokenType: 'jwt',
+        accountInfo: {
+          userId: res.data.subscription?.userId || '',
+          name: res.data.subscription?.userName || '',
+        },
+      }
+    }
+
+    return null
   }
 
   /**
@@ -306,6 +379,7 @@ export class OAuthManager extends EventEmitter {
       let pendingRevalidate = false
       let settled = false
       let lastFailedFingerprint = ''
+      let lastFailedAt = 0
       let validationTimeout: NodeJS.Timeout | null = null
 
       const statusHandler = (event: { status: string; message: string }) => {
@@ -371,8 +445,13 @@ export class OAuthManager extends EventEmitter {
         }
 
         const fingerprint = buildFingerprint()
-        // Avoid spamming validateToken with identical credentials that just failed
-        if (prevValue === event.value && fingerprint === lastFailedFingerprint) {
+        // Avoid spamming validateToken with identical credentials during cooldown,
+        // but allow retries after FAILED_VALIDATION_COOLDOWN_MS in case of transient errors
+        if (
+          prevValue === event.value &&
+          fingerprint === lastFailedFingerprint &&
+          Date.now() - lastFailedAt < FAILED_VALIDATION_COOLDOWN_MS
+        ) {
           return
         }
 
@@ -496,9 +575,22 @@ export class OAuthManager extends EventEmitter {
             finalCredentials = { ...collectedTokens }
           }
 
-          const validation = await adapter.validateToken(validationCredentials)
+          let validation = await adapter.validateToken(validationCredentials)
 
           if (settled) return
+
+          // If Node.js axios validation failed (and not explicitly a guest rejection),
+          // fall back to validating through the login window's Electron session
+          if (
+            !validation.valid &&
+            !(validation.error && validation.error.toLowerCase().includes('guest'))
+          ) {
+            const sessionValidation = await this.validateViaLoginSession(providerType, validationCredentials)
+            if (settled) return
+            if (sessionValidation?.valid) {
+              validation = sessionValidation
+            }
+          }
 
           if (validation.valid) {
             inAppLoginManager.completeWithSuccess(finalCredentials, validation.accountInfo)
@@ -506,6 +598,7 @@ export class OAuthManager extends EventEmitter {
           }
 
           lastFailedFingerprint = currentFingerprint
+          lastFailedAt = Date.now()
           this.sendProgressToRenderer({
             status: 'pending',
             message: `Token invalid: ${validation.error}, waiting for valid login...`,
@@ -513,13 +606,19 @@ export class OAuthManager extends EventEmitter {
         } catch (error) {
           console.error('[OAuthManager] Validation error:', error)
           lastFailedFingerprint = currentFingerprint
+          lastFailedAt = Date.now()
           this.sendProgressToRenderer({
             status: 'pending',
             message: 'Validation error, waiting for valid login...',
           })
         } finally {
           isValidating = false
-          if (!settled && pendingRevalidate && buildFingerprint() !== lastFailedFingerprint) {
+          if (
+            !settled &&
+            pendingRevalidate &&
+            (buildFingerprint() !== lastFailedFingerprint ||
+              Date.now() - lastFailedAt >= FAILED_VALIDATION_COOLDOWN_MS)
+          ) {
             pendingRevalidate = false
             void validateAndComplete()
           }

@@ -18,7 +18,7 @@ const QWEN_AI_API_BASE = 'https://chat.qwen.ai'
 
 const FAKE_HEADERS = {
   Accept: 'application/json',
-  'Accept-Encoding': 'gzip, deflate, br, zstd',
+  'Accept-Encoding': 'gzip, deflate, br',
   'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
   'Cache-Control': 'no-cache',
   Origin: QWEN_AI_API_BASE,
@@ -96,7 +96,9 @@ export class QwenAiAdapter extends BaseOAuthAdapter {
     if (token.startsWith('eyJ') && token.split('.').length === 3) {
       try {
         const parts = token.split('.')
-        const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString())
+        const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+        const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
+        const payload = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'))
         
         if (payload.email && payload.email.includes('@guest.com')) {
           return {

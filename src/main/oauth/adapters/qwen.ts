@@ -20,7 +20,7 @@ const QWEN_WEB_BASE = 'https://www.qianwen.com'
 
 const DEFAULT_HEADERS = {
   Accept: 'application/json, text/plain, */*',
-  'Accept-Encoding': 'gzip, deflate, br, zstd',
+  'Accept-Encoding': 'gzip, deflate, br',
   'Accept-Language': 'zh-CN,zh;q=0.9',
   'Cache-Control': 'no-cache',
   Origin: QWEN_WEB_BASE,

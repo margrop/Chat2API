@@ -20,7 +20,7 @@ const ZAI_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWeb
 
 const FAKE_HEADERS = {
   Accept: '*/*',
-  'Accept-Encoding': 'gzip, deflate, br, zstd',
+  'Accept-Encoding': 'gzip, deflate, br',
   'Accept-Language': 'zh-CN',
   'Cache-Control': 'no-cache',
   Origin: ZAI_API_BASE,
@@ -107,7 +107,9 @@ export class ZaiAdapter extends BaseOAuthAdapter {
     if (token.startsWith('eyJ') && token.split('.').length === 3) {
       try {
         const parts = token.split('.')
-        const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString())
+        const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+        const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
+        const payload = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'))
         
         // Reject guest accounts
         if (payload.email && payload.email.includes('@guest.com')) {

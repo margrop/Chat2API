@@ -68,18 +68,24 @@ function mapOAuthCredentials(providerId: string | undefined, credentials: Record
     'glm': 'chatglm_refresh_token',
     'deepseek': 'userToken',
     'qwen': 'tongyi_sso_ticket',
-    'qwen-ai': 'tongyi_sso_ticket',
-    'zai': 'tongyi_sso_ticket',
+    'qwen-ai': 'token',
+    'zai': 'token',
     'perplexity': '__Secure-next-auth.session-token',
+    'modelscope': 'm_session_id',
+    'workbuddy': 'accessToken',
+    'doubao': 'sessionid',
   }
 
   const providerFieldNames: Record<string, string> = {
     'glm': 'refresh_token',
     'deepseek': 'token',
     'qwen': 'ticket',
-    'qwen-ai': 'ticket',
-    'zai': 'ticket',
+    'qwen-ai': 'token',
+    'zai': 'token',
     'perplexity': 'sessionToken',
+    'modelscope': 'cookie',
+    'workbuddy': 'token',
+    'doubao': 'cookie',
   }
 
   const oauthKey = credentialKeyMap[providerId]
@@ -99,6 +105,13 @@ function mapOAuthCredentials(providerId: string | undefined, credentials: Record
       }
       console.log('[mapOAuthCredentials] Mapped', oauthKey, 'to', fieldName)
       return { [fieldName]: tokenValue }
+    }
+  }
+
+  if (providerId === 'kimi') {
+    const kimiToken = credentials.token || credentials['kimi-auth'] || credentials.access_token || credentials.accessToken
+    if (kimiToken) {
+      return { token: kimiToken }
     }
   }
 
