@@ -70,6 +70,10 @@ export interface ChatCompletionRequest {
   top_p?: number
   n?: number
   stream?: boolean
+  /** OpenAI streaming options (e.g. include_usage) */
+  stream_options?: {
+    include_usage?: boolean
+  }
   stop?: string | string[]
   max_tokens?: number
   presence_penalty?: number

@@ -913,7 +913,6 @@ export class GLMStreamHandler {
                     finish_reason: finishReason,
                   },
                 ],
-                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
                 created: this.created,
               })}\n\n`
             )
@@ -1089,7 +1088,6 @@ export class GLMStreamHandler {
                     finish_reason: toolCalls.length > 0 ? 'tool_calls' : 'stop',
                   },
                 ],
-                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
                 created: Math.floor(Date.now() / 1000),
               })
             }
@@ -1113,7 +1111,6 @@ export class GLMStreamHandler {
               finish_reason: 'stop',
             },
           ],
-          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
           created: Math.floor(Date.now() / 1000),
         })
       })

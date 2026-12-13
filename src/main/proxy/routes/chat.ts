@@ -19,6 +19,7 @@ import {
   transformChunkToAnthropic
 } from '../utils/toolFormatConverter'
 import { executeWithAccountFailover } from '../utils/accountFailover'
+import { createUsageTrackingStream, ensureResponseUsage } from '../utils/tokenUsage'
 
 const router = new Router({ prefix: '/v1/chat' })
 
@@ -283,6 +284,10 @@ router.post('/completions', async (ctx: Context) => {
       isStream: request.stream,
     })
 
+    if (!request.stream && result.body) {
+      result.body = ensureResponseUsage(result.body, request)
+    }
+
     const userInput = extractUserInput(request.messages)
     // Prepare response body for logging (only for non-stream requests)
     const responseBodyForLog = !request.stream && result.body
@@ -416,15 +421,21 @@ router.post('/completions', async (ctx: Context) => {
         })
       })
 
+      const usageTrackingStream = createUsageTrackingStream({
+        request,
+        model: actualModel,
+        requestId,
+      })
+
       // Check if stream is already in correct SSE format (from adapters like Kimi, GLM, DeepSeek)
       if (result.skipTransform) {
-        // Stream is already formatted, pipe through wrapper and collect
-        result.stream.on('data', appendCollectedContent)
+        // Stream is already formatted, track/normalize token usage, then pipe through wrapper
+        result.stream.pipe(usageTrackingStream)
+        usageTrackingStream.on('data', appendCollectedContent)
+        usageTrackingStream.pipe(wrapperStream, { end: false })
 
-        result.stream.pipe(wrapperStream, { end: false })
-
-        // When source stream ends normally, update log and end wrapper
-        result.stream.once('end', () => {
+        // When usage-tracked stream ends normally, update log and end wrapper
+        usageTrackingStream.once('end', () => {
           streamCompleted = true
           // Update log with collected response
           if (logEntryId && collectedContent) {
@@ -435,7 +446,7 @@ router.post('/completions', async (ctx: Context) => {
           wrapperStream.end()
         })
       } else {
-        // Need to transform the stream
+        // Need to transform the stream, then track/normalize token usage
         const transformStream = streamHandler.createTransformStream(
           actualModel,
           requestId,
@@ -444,13 +455,13 @@ router.post('/completions', async (ctx: Context) => {
           }
         )
 
-        // Collect from transform stream output
-        transformStream.on('data', appendCollectedContent)
+        result.stream.pipe(transformStream).pipe(usageTrackingStream)
 
-        result.stream.pipe(transformStream)
-        transformStream.pipe(wrapperStream, { end: false })
+        // Collect from usage-tracked stream output
+        usageTrackingStream.on('data', appendCollectedContent)
+        usageTrackingStream.pipe(wrapperStream, { end: false })
 
-        transformStream.once('end', () => {
+        usageTrackingStream.once('end', () => {
           streamCompleted = true
           // Update log with collected response
           if (logEntryId && collectedContent) {
@@ -475,7 +486,7 @@ router.post('/completions', async (ctx: Context) => {
           ctx.body = result.body
         }
       } else {
-        ctx.body = {
+        ctx.body = ensureResponseUsage({
           id: requestId,
           object: 'chat.completion',
           created: Math.floor(Date.now() / 1000),
@@ -488,12 +499,7 @@ router.post('/completions', async (ctx: Context) => {
             },
             finish_reason: 'stop',
           }],
-          usage: {
-            prompt_tokens: 0,
-            completion_tokens: 0,
-            total_tokens: 0,
-          },
-        }
+        }, request)
       }
     }
   } catch (error) {

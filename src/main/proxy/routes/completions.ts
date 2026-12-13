@@ -11,6 +11,7 @@ import { proxyStatusManager } from '../status'
 import { modelMapper } from '../modelMapper'
 import { storeManager } from '../../store/store'
 import { executeWithAccountFailover } from '../utils/accountFailover'
+import { createUsageTrackingStream, ensureResponseUsage } from '../utils/tokenUsage'
 
 const router = new Router({ prefix: '/v1' })
 
@@ -251,16 +252,22 @@ router.post('/completions', async (ctx: Context) => {
         }
       })
 
+      const usageTrackingStream = createUsageTrackingStream({
+        request: chatRequest,
+        model: actualModel,
+        requestId,
+      })
       if (result.skipTransform) {
-        ctx.body = result.stream
+        result.stream.pipe(usageTrackingStream)
+        ctx.body = usageTrackingStream
       } else {
         const transformStream = streamHandler.createTransformStream(actualModel, requestId)
-        result.stream.pipe(transformStream)
-        ctx.body = transformStream
+        result.stream.pipe(transformStream).pipe(usageTrackingStream)
+        ctx.body = usageTrackingStream
       }
     } else {
       ctx.set('Content-Type', 'application/json')
-      ctx.body = result.body
+      ctx.body = result.body ? ensureResponseUsage(result.body, chatRequest) : result.body
     }
   } catch (error) {
     const latency = Date.now() - startTime

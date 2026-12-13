@@ -574,7 +574,6 @@ export class QwenStreamHandler {
           model: this.model,
           object: 'chat.completion.chunk',
           choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
-          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
           created: this.created,
         })}\n\n`
       )
@@ -780,7 +779,6 @@ export class QwenStreamHandler {
                         model: this.model,
                         object: 'chat.completion.chunk',
                         choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
-                        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
                         created: this.created,
                       })}\n\n`
                     )
@@ -832,7 +830,6 @@ export class QwenStreamHandler {
                 model: this.model,
                 object: 'chat.completion.chunk',
                 choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
-                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
                 created: this.created,
               })}\n\n`
             )
@@ -913,7 +910,7 @@ export class QwenStreamHandler {
           message: { role: string; content: string | null; reasoning_content?: string; tool_calls?: any[] }
           finish_reason: string
         }>
-        usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number }
+        usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number }
         created: number
       } = {
         id: '',
@@ -926,7 +923,6 @@ export class QwenStreamHandler {
             finish_reason: 'stop',
           },
         ],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
         created: this.created,
       }
 
