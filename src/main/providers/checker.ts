@@ -5,6 +5,64 @@ import type { BuiltinProviderConfig } from '../store/types'
 
 const CHECK_TIMEOUT = 15000
 
+const DEEPSEEK_CHECK_HEADERS = {
+  Accept: '*/*',
+  'Accept-Encoding': 'gzip, deflate, br',
+  'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+  Origin: 'https://chat.deepseek.com',
+  Pragma: 'no-cache',
+  Priority: 'u=1, i',
+  Referer: 'https://chat.deepseek.com/',
+  'Sec-Ch-Ua': '"Not/A)Brand";v="99", "Chromium";v="148"',
+  'Sec-Ch-Ua-Mobile': '?0',
+  'Sec-Ch-Ua-Platform': '"macOS"',
+  'Sec-Fetch-Dest': 'empty',
+  'Sec-Fetch-Mode': 'cors',
+  'Sec-Fetch-Site': 'same-origin',
+  'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36',
+  'X-App-Version': '2.0.0',
+  'X-Client-Locale': 'zh_CN',
+  'X-Client-Platform': 'web',
+  'x-Client-Timezone-Offset': '28800',
+  'X-Client-Version': '2.0.0',
+}
+
+async function fetchJsonViaElectronNet(
+  url: string,
+  init: { method?: string; headers?: Record<string, string>; body?: string }
+): Promise<{ status: number; data: any } | null> {
+  try {
+    // Lazy import so Node-only unit tests don't require Electron runtime
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const electron = require('electron')
+    const netFetch = electron?.net?.fetch
+    if (typeof netFetch !== 'function') return null
+
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT)
+    try {
+      const res = await netFetch(url, {
+        method: init.method || 'GET',
+        headers: init.headers,
+        body: init.body,
+        signal: controller.signal,
+      })
+      const text = await res.text()
+      let data: any = text
+      try {
+        data = JSON.parse(text)
+      } catch {
+        // keep raw text
+      }
+      return { status: res.status, data }
+    } finally {
+      clearTimeout(timer)
+    }
+  } catch {
+    return null
+  }
+}
+
 export interface TokenCheckResult {
   valid: boolean
   error?: string
@@ -152,7 +210,7 @@ export class ProviderChecker {
     
     switch (provider.id) {
       case 'deepseek':
-        return this.checkDeepSeekToken(account.credentials.token)
+        return this.checkDeepSeekToken(account.credentials.token || account.credentials.userToken || '')
       case 'glm':
         return this.checkGLMToken(account.credentials.refresh_token)
       case 'kimi':
@@ -201,50 +259,86 @@ export class ProviderChecker {
     }
   }
 
-  private static async checkDeepSeekToken(token: string): Promise<TokenCheckResult> {
+  private static async checkDeepSeekToken(rawToken: string): Promise<TokenCheckResult> {
+    let token = (rawToken || '').trim()
+    if (token.startsWith('{') && token.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(token)
+        token = typeof parsed?.value === 'string' ? parsed.value.trim() : ''
+      } catch {
+        // keep raw token
+      }
+    }
+
     if (!token) {
       return { valid: false, error: 'Token cannot be empty' }
+    }
+
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      ...DEEPSEEK_CHECK_HEADERS,
+    }
+
+    const parseDeepSeekResponse = (status: number, data: any): TokenCheckResult | null => {
+      const bizData = data?.data?.biz_data || data?.biz_data
+      if (status === 200 && bizData && data?.code !== 40003 && data?.data?.biz_code !== 40003) {
+        return {
+          valid: true,
+          userInfo: {
+            name: bizData.id_profile?.name || bizData.name || bizData.mobile_number || bizData.email,
+            email: bizData.email,
+          },
+        }
+      }
+      if (status === 401 || data?.code === 40003 || data?.data?.biz_code === 40003) {
+        return { valid: false, error: 'Token expired or invalid' }
+      }
+      return null
     }
 
     try {
       const response = await axios.get(
         'https://chat.deepseek.com/api/v0/users/current',
         {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-            'Accept': '*/*',
-            'Origin': 'https://chat.deepseek.com',
-            'Referer': 'https://chat.deepseek.com/',
-          },
+          headers,
           timeout: CHECK_TIMEOUT,
           validateStatus: () => true,
         }
       )
-      
-      // Response format: { code: 0, data: { biz_data: { ... } } }
-      if (response.status === 200 && response.data?.code === 0 && response.data?.data?.biz_data) {
-        const bizData = response.data.data.biz_data
-        return {
-          valid: true,
-          userInfo: {
-            name: bizData.id_profile?.name,
-            email: bizData.email,
-          },
-        }
+
+      const parsed = parseDeepSeekResponse(response.status, response.data)
+      if (parsed) return parsed
+
+      // Fallback to Electron net.fetch (Chromium proxy/TLS stack) if axios got blocked or unexpected response
+      const netRes = await fetchJsonViaElectronNet('https://chat.deepseek.com/api/v0/users/current', {
+        method: 'GET',
+        headers,
+      })
+      if (netRes) {
+        const netParsed = parseDeepSeekResponse(netRes.status, netRes.data)
+        if (netParsed) return netParsed
       }
-      
-      if (response.status === 401 || response.data?.code === 40003 || response.data?.data?.biz_code === 40003) {
-        return { valid: false, error: 'Token expired or invalid' }
+
+      return {
+        valid: false,
+        error: `Validation failed: ${response.data?.msg || response.data?.message || `HTTP ${response.status}`}`,
       }
-      
-      return { valid: false, error: `Validation failed: ${response.data?.msg || response.data?.message || JSON.stringify(response.data)}` }
     } catch (error) {
+      // Fallback to Electron net.fetch when Node axios cannot reach DeepSeek (e.g. macOS system proxy)
+      const netRes = await fetchJsonViaElectronNet('https://chat.deepseek.com/api/v0/users/current', {
+        method: 'GET',
+        headers,
+      })
+      if (netRes) {
+        const netParsed = parseDeepSeekResponse(netRes.status, netRes.data)
+        if (netParsed) return netParsed
+      }
+
       console.error('[DeepSeek] Validation error:', error)
       return {
         valid: false,
-        error: error instanceof AxiosError 
-          ? error.message 
+        error: error instanceof AxiosError
+          ? error.message
           : 'Connection failed',
       }
     }
@@ -264,7 +358,7 @@ export class ProviderChecker {
         {
           headers: {
             'Accept': 'text/event-stream',
-            'Accept-Encoding': 'gzip, deflate, br, zstd',
+            'Accept-Encoding': 'gzip, deflate, br',
             'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
             'App-Name': 'chatglm',
             'Cache-Control': 'no-cache',
@@ -456,7 +550,7 @@ export class ProviderChecker {
         {
           headers: {
             'Accept': 'application/json, text/plain, */*',
-            'Accept-Encoding': 'gzip, deflate, br, zstd',
+            'Accept-Encoding': 'gzip, deflate, br',
             'Accept-Language': 'zh-CN,zh;q=0.9',
             'Cache-Control': 'no-cache',
             'Content-Type': 'application/json',
@@ -480,8 +574,8 @@ export class ProviderChecker {
         }
       )
       
-      if (response.status === 200 && response.data?.data?.deviceIDStr) {
-        const userInfo = response.data.data.userInfo
+      if (response.status === 200 && (response.data?.data?.deviceIDStr || response.data?.statusInfo?.code === 0)) {
+        const userInfo = response.data.data?.userInfo
         return {
           valid: true,
           userInfo: {
