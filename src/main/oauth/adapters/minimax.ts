@@ -192,51 +192,58 @@ export class MiniMaxAdapter extends BaseOAuthAdapter {
 
       console.log('[MiniMax OAuth] realUserID:', realUserID, 'jwtToken:', jwtToken.substring(0, 30) + '...')
 
-      // Build request with proper signatures (same as proxy adapter)
+      if (!realUserID) {
+        return {
+          valid: false,
+          error: 'Cannot extract user ID from MiniMax token',
+        }
+      }
+
+      // Build POST /v1/api/user/device/register request with proven signature (same as proxy/checker)
+      const uuid = realUserID
       const unix = `${Date.now()}`
       const timestamp = unixTimestamp()
-      const userData = { ...FAKE_USER_DATA }
-      userData.uuid = realUserID
-      userData.device_id = undefined
-      userData.user_id = realUserID
-      userData.unix = unix
-      userData.token = jwtToken
+      const dataJson = JSON.stringify({ uuid })
+      const queryParams = new URLSearchParams({
+        device_platform: 'web',
+        biz_id: '3',
+        app_id: '3001',
+        version_code: '22201',
+        uuid,
+        user_id: realUserID,
+      }).toString()
 
-      let queryStr = ''
-      for (const key in userData) {
-        if (userData[key] === undefined) continue
-        queryStr += `&${key}=${userData[key]}`
-      }
-      queryStr = queryStr.substring(1)
-
-      const uri = '/v1/api/user/info'
-      const fullUri = `${uri}?${queryStr}`
-      const dataJson = '{}'
+      const fullUri = `/v1/api/user/device/register?${queryParams}`
       const yy = md5(`${encodeURIComponent(fullUri)}_${dataJson}${md5(unix)}ooui`)
       const signature = md5(`${timestamp}${jwtToken}${dataJson}`)
 
-      console.log('[MiniMax OAuth] Request - uuid:', realUserID, 'user_id:', realUserID)
+      console.log('[MiniMax OAuth] Request - uuid:', uuid, 'user_id:', realUserID)
 
-      const response = await axios.request({
-        method: 'GET',
-        url: `${MINIMAX_API_BASE}${fullUri}`,
-        timeout: 15000,
-        validateStatus: () => true,
-        headers: {
-          Referer: `${MINIMAX_API_BASE}/`,
-          token: jwtToken,
-          ...FAKE_HEADERS,
-          'Content-Type': 'application/json',
-          'x-timestamp': String(timestamp),
-          'x-signature': signature,
-          yy: yy,
-        },
-      })
+      const response = await axios.post(
+        `${MINIMAX_API_BASE}${fullUri}`,
+        { uuid },
+        {
+          timeout: 15000,
+          validateStatus: () => true,
+          headers: {
+            Referer: `${MINIMAX_API_BASE}/`,
+            token: jwtToken,
+            ...FAKE_HEADERS,
+            'Content-Type': 'application/json',
+            'x-timestamp': String(timestamp),
+            'x-signature': signature,
+            yy: yy,
+          },
+        }
+      )
 
       console.log('[MiniMax OAuth] Validation response status:', response.status)
       console.log('[MiniMax OAuth] Validation response data:', JSON.stringify(response.data))
 
-      if (response.status !== 200 || response.data?.statusInfo?.code !== 0) {
+      if (
+        response.status !== 200 ||
+        (response.data?.statusInfo?.code !== 0 && !response.data?.data?.deviceIDStr)
+      ) {
         const errorMsg = response.data?.statusInfo?.message || 'Token is invalid or expired'
         console.log('[MiniMax OAuth] Validation failed:', errorMsg)
         return {
@@ -280,8 +287,9 @@ export class MiniMaxAdapter extends BaseOAuthAdapter {
   private extractUserIdFromToken(token: string): string | undefined {
     try {
       const payload = this.parseJWT(token)
-      const user = payload?.user as { id?: string } | undefined
-      return user?.id || (payload?.sub as string | undefined)
+      const user = payload?.user as { id?: string | number } | undefined
+      const id = user?.id ?? payload?.id ?? payload?.sub
+      return id !== undefined && id !== null && String(id).trim() ? String(id).trim() : undefined
     } catch {
       return undefined
     }

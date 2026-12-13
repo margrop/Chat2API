@@ -305,31 +305,30 @@ export class InAppLoginManager extends EventEmitter {
         return
       }
 
-      const authHeaderEntry = Object.entries(details.requestHeaders).find(
-        ([k]) => k.toLowerCase() === 'authorization'
-      )
-      const authHeader = authHeaderEntry?.[1]
-      if (authHeader) {
-        for (const source of this.config.tokenSources) {
-          if (source.type === 'networkHeader') {
-            if (!matchesUrlPattern(details.url, source.urlPattern)) {
-              continue
-            }
-            let token = authHeader
-            if (source.extractPattern) {
-              const match = authHeader.match(new RegExp(source.extractPattern))
-              if (match && match[1]) {
-                token = match[1]
-              } else {
-                continue
-              }
-            } else if (authHeader.startsWith('Bearer ')) {
-              token = authHeader.substring(7)
-            }
-            if (this.isValidToken(token)) {
-              this.emit('tokenFound', { key: source.key, value: token })
-            }
+      const headerEntries = Object.entries(details.requestHeaders)
+      for (const source of this.config.tokenSources) {
+        if (source.type !== 'networkHeader') continue
+        if (!matchesUrlPattern(details.url, source.urlPattern)) {
+          continue
+        }
+        const targetHeader = (source.headerName || 'authorization').toLowerCase()
+        const headerMatch = headerEntries.find(([k]) => k.toLowerCase() === targetHeader)
+        const headerValue = headerMatch?.[1]
+        if (!headerValue) continue
+
+        let token = headerValue
+        if (source.extractPattern) {
+          const match = headerValue.match(new RegExp(source.extractPattern))
+          if (match && match[1]) {
+            token = match[1]
+          } else {
+            continue
           }
+        } else if (headerValue.startsWith('Bearer ')) {
+          token = headerValue.substring(7)
+        }
+        if (this.isValidToken(token)) {
+          this.emit('tokenFound', { key: source.key, value: token })
         }
       }
 

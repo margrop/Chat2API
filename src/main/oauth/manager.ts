@@ -5,6 +5,7 @@
 
 import { app, BrowserWindow } from 'electron'
 import { openSafeExternalUrl } from '../utils/safeExternalUrl'
+import crypto from 'crypto'
 import http from 'http'
 import { EventEmitter } from 'events'
 import {
@@ -18,7 +19,7 @@ import {
 } from './types'
 import { createAdapter, BaseOAuthAdapter } from './adapters'
 import { storeManager } from '../store/store'
-import { inAppLoginManager, InAppLoginResult } from './inAppLogin'
+import { decodeJwtPayload, inAppLoginManager, InAppLoginResult } from './inAppLogin'
 
 const DEFAULT_CALLBACK_PORT = 8311
 const DEFAULT_TIMEOUT = 300000 // 5 minutes
@@ -348,25 +349,62 @@ export class OAuthManager extends EventEmitter {
     if (providerType === 'minimax') {
       const rawToken = credentials.token || ''
       const jwtToken = rawToken.includes('+') ? rawToken.split('+')[1] : rawToken
-      const explicitUserId = rawToken.includes('+') ? rawToken.split('+')[0] : ''
+      let realUserID = rawToken.includes('+') ? rawToken.split('+')[0] : ''
       if (!jwtToken) return null
 
+      if (!realUserID) {
+        const payload = decodeJwtPayload(jwtToken)
+        const userObj = payload?.user as { id?: string | number } | undefined
+        const extracted = userObj?.id ?? payload?.id ?? payload?.sub
+        if (extracted !== undefined && extracted !== null) {
+          realUserID = String(extracted)
+        }
+      }
+      if (!realUserID) return null
+
+      const uuid = realUserID
+      const unix = String(Date.now())
+      const timestamp = Math.floor(Date.now() / 1000)
+      const dataJson = JSON.stringify({ uuid })
+      const queryParams = new URLSearchParams({
+        device_platform: 'web',
+        biz_id: '3',
+        app_id: '3001',
+        version_code: '22201',
+        uuid,
+        user_id: realUserID,
+      }).toString()
+      const fullUri = `/v1/api/user/device/register?${queryParams}`
+      const md5 = (input: string) => crypto.createHash('md5').update(input).digest('hex')
+      const yy = md5(`${encodeURIComponent(fullUri)}_${dataJson}${md5(unix)}ooui`)
+      const signature = md5(`${timestamp}${jwtToken}${dataJson}`)
+
       const res = await inAppLoginManager.fetchWithSession(
-        'https://agent.minimaxi.com/v1/api/user/credit',
+        `https://agent.minimaxi.com${fullUri}`,
         {
-          method: 'GET',
+          method: 'POST',
           headers: {
             token: jwtToken,
+            'Content-Type': 'application/json',
             Accept: 'application/json, text/plain, */*',
+            'x-timestamp': String(timestamp),
+            'x-signature': signature,
+            yy,
           },
+          body: dataJson,
         }
       )
-      if (!res || res.status !== 200 || res.data?.statusInfo?.code !== 0) return null
+      if (!res || res.status !== 200 || (res.data?.statusInfo?.code !== 0 && !res.data?.data?.deviceIDStr)) {
+        return null
+      }
+      const userInfo = res.data?.data?.userInfo || res.data?.data
       return {
         valid: true,
         tokenType: 'jwt',
         accountInfo: {
-          userId: explicitUserId || undefined,
+          userId: realUserID,
+          name: userInfo?.name || userInfo?.nickname,
+          email: userInfo?.email,
         },
       }
     }

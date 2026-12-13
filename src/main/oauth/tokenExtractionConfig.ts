@@ -10,6 +10,7 @@ export type TokenSourceType = 'networkHeader' | 'localStorage' | 'cookie'
 export interface TokenSource {
   type: TokenSourceType
   key: string
+  headerName?: string
   urlPattern?: string
   extractPattern?: string
 }
@@ -101,6 +102,12 @@ export const TOKEN_EXTRACTION_CONFIGS: Record<ProviderType, TokenExtractionConfi
       {
         type: 'localStorage',
         key: 'user_detail_agent',
+      },
+      {
+        type: 'networkHeader',
+        key: 'token',
+        headerName: 'token',
+        urlPattern: '*://agent.minimaxi.com/v1/api/*',
       },
     ],
     targetDomains: ['.minimaxi.com', 'minimaxi.com'],

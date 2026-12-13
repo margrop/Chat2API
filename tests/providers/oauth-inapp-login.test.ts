@@ -127,6 +127,20 @@ test('OAuth adapters avoid unsupported zstd Accept-Encoding and Kimi/Qwen/Mimo e
   assert.equal(kimi.tokenSources.some((s) => s.type === 'cookie' && s.key === 'kimi-auth'), true)
   assert.equal(kimi.tokenSources.some((s) => s.type === 'localStorage' && s.key === 'access_token'), true)
 
+  const minimax = TOKEN_EXTRACTION_CONFIGS.minimax
+  assert.equal(
+    minimax.tokenSources.some((s) => s.type === 'networkHeader' && s.headerName === 'token'),
+    true
+  )
+
+  const checkerSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/main/providers/checker.ts'), 'utf8')
+  assert.equal(checkerSrc.includes('zstd'), false, 'checker.ts must not request zstd encoding')
+  assert.equal(checkerSrc.includes('DEEPSEEK_CHECK_HEADERS'), true)
+  assert.equal(checkerSrc.includes('fetchJsonViaElectronNet'), true)
+
+  const minimaxAdapterSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/main/oauth/adapters/minimax.ts'), 'utf8')
+  assert.equal(minimaxAdapterSrc.includes('/v1/api/user/device/register'), true)
+
   const addProviderSrc = fs.readFileSync(
     path.join(ROOT_DIR, 'src/renderer/src/components/providers/AddProviderDialog.tsx'),
     'utf8'
