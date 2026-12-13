@@ -19,7 +19,7 @@ const GLM_API_BASE = 'https://chatglm.cn'
 
 const FAKE_HEADERS = {
   Accept: 'text/event-stream',
-  'Accept-Encoding': 'gzip, deflate, br, zstd',
+  'Accept-Encoding': 'gzip, deflate, br',
   'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
   'App-Name': 'chatglm',
   'Cache-Control': 'no-cache',

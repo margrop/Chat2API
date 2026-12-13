@@ -19,7 +19,7 @@ const KIMI_API_BASE = 'https://www.kimi.com'
 
 const FAKE_HEADERS = {
   Accept: '*/*',
-  'Accept-Encoding': 'gzip, deflate, br, zstd',
+  'Accept-Encoding': 'gzip, deflate, br',
   'Accept-Language': 'zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7',
   'Cache-Control': 'no-cache',
   Pragma: 'no-cache',
@@ -254,7 +254,13 @@ export class KimiAdapter extends BaseOAuthAdapter {
    */
   async validateToken(credentials: Record<string, string>): Promise<TokenValidationResult> {
     // Support multiple key variations for flexibility
-    const accessToken = credentials.accessToken || credentials.token || credentials.access_token || credentials.apiKey || credentials.api_key
+    const accessToken =
+      credentials.accessToken ||
+      credentials.token ||
+      credentials['kimi-auth'] ||
+      credentials.access_token ||
+      credentials.apiKey ||
+      credentials.api_key
     
     if (!accessToken) {
       return {

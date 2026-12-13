@@ -34,8 +34,25 @@ export interface InAppLoginOptions {
 }
 
 const DEFAULT_TIMEOUT = 300000 // 5 minutes
-const MIN_LOGIN_TIME = 3000 // Minimum time before checking tokens (3 seconds)
+const MIN_LOGIN_TIME = 2000 // Minimum time before checking localStorage/cookie tokens (2 seconds)
 const TOKEN_POLL_INTERVAL_MS = 1500 // Periodic fallback polling for SPA logins (DeepSeek, MiniMax, etc.)
+
+/**
+ * Decode a JWT payload using RFC 4648 base64url decoding.
+ */
+export function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  if (!token || typeof token !== 'string') return null
+  const parts = token.split('.')
+  if (parts.length !== 3 || !parts[1]) return null
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
+    const parsed = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'))
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
 
 /**
  * Match a URL against a simple glob pattern such as "*://chat.deepseek.com/api/*"
@@ -53,6 +70,8 @@ export function matchesUrlPattern(url: string, pattern?: string): boolean {
  * Extract a clean token string from a raw localStorage value.
  * Handles plain tokens, JSON-quoted strings ("\"token\""), and JSON objects
  * wrapping { value | token | accessToken | access_token }.
+ * Returns null if a JSON wrapper object has an empty or null token value
+ * (e.g. DeepSeek's pre-login '{"value":null,"__version":"0"}').
  */
 export function extractStoredTokenValue(raw: string | null | undefined): string | null {
   if (!raw || typeof raw !== 'string') return null
@@ -69,19 +88,24 @@ export function extractStoredTokenValue(raw: string | null | undefined): string 
         const parsed = JSON.parse(current)
         if (typeof parsed === 'string') {
           current = parsed.trim()
+          if (!current) return null
           continue
         }
         if (parsed && typeof parsed === 'object') {
+          const obj = parsed as Record<string, unknown>
           const candidate =
-            parsed.value ??
-            parsed.token ??
-            parsed.accessToken ??
-            parsed.access_token
+            obj.value ??
+            obj.token ??
+            obj.accessToken ??
+            obj.access_token
           if (typeof candidate === 'string' && candidate.trim()) {
             current = candidate.trim()
             continue
           }
+          // Valid JSON object without a non-empty string token (e.g. {"value":null,"__version":"0"})
+          return null
         }
+        return null
       } catch {
         break
       }
@@ -94,6 +118,7 @@ export function extractStoredTokenValue(raw: string | null | undefined): string 
 
 export class InAppLoginManager extends EventEmitter {
   private loginWindow: BrowserWindow | null = null
+  private childWindows: Set<BrowserWindow> = new Set()
   private loginSession: Session | null = null
   private foundTokens: Map<string, string> = new Map()
   private config: TokenExtractionConfig | null = null
@@ -181,6 +206,14 @@ export class InAppLoginManager extends EventEmitter {
     // Ensure beforeunload handlers on login pages can never block automatic closing
     this.loginWindow.webContents.on('will-prevent-unload', (event) => {
       event.preventDefault()
+    })
+
+    // Track any OAuth popup child windows (e.g. WeChat/Google login) so they are closed on completion
+    this.loginWindow.webContents.on('did-create-window', (childWin) => {
+      this.childWindows.add(childWin)
+      childWin.once('closed', () => {
+        this.childWindows.delete(childWin)
+      })
     })
 
     this.loginWindow.once('ready-to-show', () => {
@@ -272,12 +305,10 @@ export class InAppLoginManager extends EventEmitter {
         return
       }
 
-      if (!this.hasMinTimePassed()) {
-        callback({ requestHeaders: details.requestHeaders })
-        return
-      }
-
-      const authHeader = details.requestHeaders['Authorization'] || details.requestHeaders['authorization']
+      const authHeaderEntry = Object.entries(details.requestHeaders).find(
+        ([k]) => k.toLowerCase() === 'authorization'
+      )
+      const authHeader = authHeaderEntry?.[1]
       if (authHeader) {
         for (const source of this.config.tokenSources) {
           if (source.type === 'networkHeader') {
@@ -368,19 +399,18 @@ export class InAppLoginManager extends EventEmitter {
 
       // JWT format (3 parts)
       if (parts.length === 3) {
-        try {
-          const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString())
-
-          // Reject guest accounts
-          if (payload.email && payload.email.includes('@guest.com')) {
-            return false
-          }
-
-          if (payload && (payload.app_id || payload.sub || payload.exp || payload.id || payload.user_id || payload.uid || payload.email)) {
-            return true
-          }
-        } catch {
+        const payload = decodeJwtPayload(value)
+        if (!payload) {
           return false
+        }
+
+        // Reject guest accounts
+        if (typeof payload.email === 'string' && payload.email.includes('@guest.com')) {
+          return false
+        }
+
+        if (payload.app_id || payload.sub || payload.exp || payload.id || payload.user_id || payload.uid || payload.email) {
+          return true
         }
       }
     }
@@ -499,6 +529,69 @@ export class InAppLoginManager extends EventEmitter {
     }
   }
 
+  /**
+   * Perform an HTTP request using the active login BrowserWindow's Electron session.
+   * This shares the exact proxy configuration, cookies, and Chromium network stack
+   * used to log in, avoiding Node.js axios proxy/TLS mismatches during validation.
+   */
+  async fetchWithSession(
+    url: string,
+    init?: { method?: string; headers?: Record<string, string>; body?: string }
+  ): Promise<{ status: number; data: any } | null> {
+    if (this.isCompleted) return null
+
+    try {
+      if (this.loginSession && typeof (this.loginSession as any).fetch === 'function') {
+        const response = await (this.loginSession as any).fetch(url, {
+          method: init?.method || 'GET',
+          headers: init?.headers,
+          body: init?.body,
+        })
+        const text = await response.text()
+        let data: any = text
+        try {
+          data = JSON.parse(text)
+        } catch {
+          // keep raw text
+        }
+        return { status: response.status, data }
+      }
+    } catch (error) {
+      console.warn('[InAppLogin] session.fetch failed:', error instanceof Error ? error.message : error)
+    }
+
+    // Fallback: run fetch inside the login window context (same origin/session)
+    if (this.loginWindow && !this.loginWindow.isDestroyed() && !this.loginWindow.webContents.isDestroyed()) {
+      try {
+        const serializedUrl = JSON.stringify(url)
+        const serializedInit = JSON.stringify({
+          method: init?.method || 'GET',
+          headers: init?.headers || {},
+          body: init?.body,
+          credentials: 'include',
+        })
+        const result = await this.loginWindow.webContents.executeJavaScript(`
+          (async function() {
+            try {
+              const res = await fetch(${serializedUrl}, ${serializedInit});
+              const text = await res.text();
+              let data = text;
+              try { data = JSON.parse(text); } catch {}
+              return { status: res.status, data };
+            } catch (e) {
+              return null;
+            }
+          })()
+        `)
+        return result || null
+      } catch {
+        return null
+      }
+    }
+
+    return null
+  }
+
   completeWithSuccess(
     credentials: Record<string, string>,
     accountInfo?: InAppLoginResult['accountInfo']
@@ -527,10 +620,35 @@ export class InAppLoginManager extends EventEmitter {
     const win = this.loginWindow
     this.loginWindow = null
 
+    const popups = Array.from(this.childWindows)
+    this.childWindows.clear()
+
     this.cleanup()
+
+    for (const childWin of popups) {
+      if (!childWin.isDestroyed()) {
+        try {
+          childWin.close()
+        } catch {
+          // fallback below
+        }
+        if (!childWin.isDestroyed()) {
+          try {
+            childWin.destroy()
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
 
     if (win && !win.isDestroyed()) {
       win.removeAllListeners('closed')
+      try {
+        win.hide()
+      } catch {
+        // ignore hide error
+      }
       try {
         win.close()
       } catch {

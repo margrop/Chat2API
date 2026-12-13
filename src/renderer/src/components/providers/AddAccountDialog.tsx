@@ -46,7 +46,6 @@ function mapOAuthCredentials(providerId: string | undefined, credentials: Record
     'qwen-ai': 'token',
     'zai': 'token',
     'perplexity': '__Secure-next-auth.session-token',
-    'mimo': 'serviceToken',
     'modelscope': 'm_session_id',
     'workbuddy': 'accessToken',
     'doubao': 'sessionid',
@@ -59,7 +58,6 @@ function mapOAuthCredentials(providerId: string | undefined, credentials: Record
     'qwen-ai': 'token',
     'zai': 'token',
     'perplexity': 'sessionToken',
-    'mimo': 'service_token',
     'modelscope': 'cookie',
     'workbuddy': 'token',
     'doubao': 'cookie',
@@ -82,6 +80,14 @@ function mapOAuthCredentials(providerId: string | undefined, credentials: Record
         }
       }
       return { [fieldName]: tokenValue }
+    }
+  }
+
+  // For Kimi, normalize cookie/localStorage fallback keys to token
+  if (providerId === 'kimi') {
+    const kimiToken = credentials.token || credentials['kimi-auth'] || credentials.access_token || credentials.accessToken
+    if (kimiToken) {
+      return { token: kimiToken }
     }
   }
 

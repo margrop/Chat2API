@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { extractStoredTokenValue, matchesUrlPattern } from '../../src/main/oauth/inAppLogin.ts'
+import { decodeJwtPayload, extractStoredTokenValue, matchesUrlPattern } from '../../src/main/oauth/inAppLogin.ts'
 import { TOKEN_EXTRACTION_CONFIGS } from '../../src/main/oauth/tokenExtractionConfig.ts'
 import { TokenProviderOAuthAdapter, TOKEN_PROVIDER_SPECS } from '../../src/main/oauth/adapters/token-provider.ts'
+import { ZaiAdapter } from '../../src/main/oauth/adapters/zai.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '../..')
@@ -30,6 +31,33 @@ test('extractStoredTokenValue unwraps plain, JSON-quoted, and object-wrapped Dee
   )
   assert.equal(extractStoredTokenValue(''), null)
   assert.equal(extractStoredTokenValue(null), null)
+  // Pre-login DeepSeek localStorage placeholder must not be treated as a token
+  assert.equal(extractStoredTokenValue(JSON.stringify({ value: null, __version: '0' })), null)
+  assert.equal(extractStoredTokenValue(JSON.stringify({ value: '', __version: '0' })), null)
+  assert.equal(extractStoredTokenValue(JSON.stringify({})), null)
+})
+
+test('decodeJwtPayload and ZaiAdapter decode base64url JWTs containing - and _ characters', async () => {
+  // Craft a payload whose base64url encoding contains both '-' and '_'
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
+  const payloadObj = { id: '>>>???~~~', email: 'u@e.com' }
+  const payloadB64Url = Buffer.from(JSON.stringify(payloadObj)).toString('base64url')
+  assert.equal(payloadB64Url.includes('-') && payloadB64Url.includes('_'), true)
+  const jwt = `${header}.${payloadB64Url}.sig`
+
+  const decoded = decodeJwtPayload(jwt)
+  assert.ok(decoded)
+  assert.equal(decoded?.id, payloadObj.id)
+  assert.equal(decoded?.email, payloadObj.email)
+
+  const zaiAdapter = new ZaiAdapter({
+    providerId: 'zai',
+    providerType: 'zai',
+    authMethods: ['manual'],
+  })
+  const res = await zaiAdapter.validateToken({ token: jwt })
+  assert.equal(res.valid, true)
+  assert.equal(res.accountInfo?.userId, payloadObj.id)
 })
 
 test('matchesUrlPattern filters networkHeader interception to target provider endpoints', () => {
@@ -72,11 +100,35 @@ test('InAppLoginManager and OAuthManager enforce polling, guaranteed window clos
   assert.equal(inAppSource.includes('onBeforeSendHeaders(null)'), true)
   assert.equal(inAppSource.includes('onHeadersReceived(null)'), true)
   assert.equal(inAppSource.includes('win.destroy()'), true)
+  assert.equal(inAppSource.includes('fetchWithSession'), true)
+  assert.equal(inAppSource.includes('did-create-window'), true)
 
   assert.equal(managerSource.includes('this.focusMainWindow()'), true)
   assert.equal(managerSource.includes('pendingRevalidate'), true)
   assert.equal(managerSource.includes('accountInfo: result.accountInfo'), true)
   assert.equal(managerSource.includes('clearTimeout(validationTimeout)'), true)
+  assert.equal(managerSource.includes('FAILED_VALIDATION_COOLDOWN_MS'), true)
+  assert.equal(managerSource.includes('validateViaLoginSession'), true)
+  assert.equal(managerSource.includes("app.focus({ steal: true })"), true)
+})
+
+test('OAuth adapters avoid unsupported zstd Accept-Encoding and Kimi/Qwen/Mimo extraction configs include fallbacks', () => {
+  const adapterFiles = ['deepseek.ts', 'glm.ts', 'kimi.ts', 'minimax.ts', 'qwen.ts', 'qwen-ai.ts', 'zai.ts']
+  for (const file of adapterFiles) {
+    const src = fs.readFileSync(path.join(ROOT_DIR, 'src/main/oauth/adapters', file), 'utf8')
+    assert.equal(src.includes('zstd'), false, `${file} must not request zstd encoding from Node axios`)
+  }
+
+  const kimi = TOKEN_EXTRACTION_CONFIGS.kimi
+  assert.equal(kimi.tokenSources.some((s) => s.type === 'cookie' && s.key === 'kimi-auth'), true)
+  assert.equal(kimi.tokenSources.some((s) => s.type === 'localStorage' && s.key === 'access_token'), true)
+
+  const addProviderSrc = fs.readFileSync(
+    path.join(ROOT_DIR, 'src/renderer/src/components/providers/AddProviderDialog.tsx'),
+    'utf8'
+  )
+  assert.equal(addProviderSrc.includes("'qwen-ai': 'token'"), true)
+  assert.equal(addProviderSrc.includes("'zai': 'token'"), true)
 })
 
 test('TokenProviderOAuthAdapter accepts captured OAuth keys for modelscope, doubao, and workbuddy', async () => {
