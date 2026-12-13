@@ -39,7 +39,7 @@ export class DeepSeekStreamHandler {
   private currentPath: string = ''
   private searchResults: any[] = []
   private thinkingStarted: boolean = false
-  private accumulatedTokenUsage: number = 2
+  private accumulatedTokenUsage: number = 0
   private created: number
   private onEnd?: () => void
   private toolStreamParser?: ToolStreamParser
@@ -442,7 +442,24 @@ export class DeepSeekStreamHandler {
     // Determine finish_reason based on whether we had tool calls
     const finishReason = this.toolStreamParser?.hasEmittedToolCall() ? 'tool_calls' : 'stop'
 
-    transStream.write(this.createChunk({}, finishReason))
+    if (this.accumulatedTokenUsage > 0) {
+      transStream.write(
+        `data: ${JSON.stringify({
+          id: `${this.sessionId}@${this.messageId}`,
+          model: this.model,
+          object: 'chat.completion.chunk',
+          choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
+          usage: {
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            total_tokens: this.accumulatedTokenUsage,
+          },
+          created: this.created,
+        })}\n\n`
+      )
+    } else {
+      transStream.write(this.createChunk({}, finishReason))
+    }
     transStream.write('data: [DONE]\n\n')
     transStream.end()
     
@@ -455,7 +472,7 @@ export class DeepSeekStreamHandler {
     let accumulatedThinkingContent = ''
     let messageId = ''
     let currentPath = ''
-    let accumulatedTokenUsage = 2
+    let accumulatedTokenUsage = 0
     const searchResults: any[] = []
     const isThinkingModel = this.isThinkingModel()
     const isFoldModel = this.isFoldModel(isThinkingModel)
@@ -557,7 +574,7 @@ export class DeepSeekStreamHandler {
 
             if (typeof parsed.v === 'object' && Array.isArray(parsed.v)) {
               parsed.v.forEach((e: any) => {
-                if (e.accumulated_token_usage && typeof e.v === 'number') {
+                if ((e.p === 'accumulated_token_usage' || e.accumulated_token_usage) && typeof e.v === 'number') {
                   accumulatedTokenUsage = e.v
                 }
                 if (Array.isArray(e.v)) {
@@ -626,7 +643,9 @@ export class DeepSeekStreamHandler {
             message,
             finish_reason: toolCalls.length > 0 ? 'tool_calls' : 'stop',
           }],
-          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: accumulatedTokenUsage },
+          usage: accumulatedTokenUsage > 0
+            ? { prompt_tokens: 0, completion_tokens: 0, total_tokens: accumulatedTokenUsage }
+            : undefined,
           created: this.created,
         })
       })

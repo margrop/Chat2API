@@ -264,11 +264,7 @@ export async function collectMiniMaxCloudResponse(
   let finalThinking = ''
   let finalContent = ''
   let finishReason = 'stop'
-  let usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number } = {
-    prompt_tokens: 1,
-    completion_tokens: 1,
-    total_tokens: 2,
-  }
+  let usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number } | undefined
 
   await new Promise<void>((resolve, reject) => {
     const parser = createParser({
@@ -1759,7 +1755,6 @@ export class MiniMaxStreamHandler {
           }, 
           finish_reason: 'stop' 
         }],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
         created: this.created,
       }
 
