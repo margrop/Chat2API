@@ -6,17 +6,24 @@
 import { BrowserWindow, session, Session } from 'electron'
 import { EventEmitter } from 'events'
 import { ProviderType } from './types'
-import { TokenExtractionConfig, getTokenExtractionConfig, TokenSource } from './tokenExtractionConfig'
+import { TokenExtractionConfig, getTokenExtractionConfig } from './tokenExtractionConfig'
 
 export interface InAppLoginResult {
   success: boolean
   credentials?: Record<string, string>
+  accountInfo?: {
+    userId?: string
+    email?: string
+    name?: string
+    avatar?: string
+  }
   error?: string
 }
 
 export interface TokenFoundEvent {
   key: string
   value: string
+  allCookies?: Record<string, string>
 }
 
 export interface InAppLoginOptions {
@@ -27,7 +34,63 @@ export interface InAppLoginOptions {
 }
 
 const DEFAULT_TIMEOUT = 300000 // 5 minutes
-const MIN_LOGIN_TIME = 5000 // Minimum time before checking tokens (5 seconds)
+const MIN_LOGIN_TIME = 3000 // Minimum time before checking tokens (3 seconds)
+const TOKEN_POLL_INTERVAL_MS = 1500 // Periodic fallback polling for SPA logins (DeepSeek, MiniMax, etc.)
+
+/**
+ * Match a URL against a simple glob pattern such as "*://chat.deepseek.com/api/*"
+ */
+export function matchesUrlPattern(url: string, pattern?: string): boolean {
+  if (!pattern) return true
+  if (!url) return false
+  const escaped = pattern
+    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*')
+  return new RegExp(`^${escaped}$`, 'i').test(url)
+}
+
+/**
+ * Extract a clean token string from a raw localStorage value.
+ * Handles plain tokens, JSON-quoted strings ("\"token\""), and JSON objects
+ * wrapping { value | token | accessToken | access_token }.
+ */
+export function extractStoredTokenValue(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== 'string') return null
+  let current = raw.trim()
+  if (!current) return null
+
+  // Try parsing JSON wrappers (up to 2 levels, e.g. double-encoded JSON strings)
+  for (let depth = 0; depth < 2; depth++) {
+    if (
+      (current.startsWith('{') && current.endsWith('}')) ||
+      (current.startsWith('"') && current.endsWith('"'))
+    ) {
+      try {
+        const parsed = JSON.parse(current)
+        if (typeof parsed === 'string') {
+          current = parsed.trim()
+          continue
+        }
+        if (parsed && typeof parsed === 'object') {
+          const candidate =
+            parsed.value ??
+            parsed.token ??
+            parsed.accessToken ??
+            parsed.access_token
+          if (typeof candidate === 'string' && candidate.trim()) {
+            current = candidate.trim()
+            continue
+          }
+        }
+      } catch {
+        break
+      }
+    }
+    break
+  }
+
+  return current || null
+}
 
 export class InAppLoginManager extends EventEmitter {
   private loginWindow: BrowserWindow | null = null
@@ -35,7 +98,9 @@ export class InAppLoginManager extends EventEmitter {
   private foundTokens: Map<string, string> = new Map()
   private config: TokenExtractionConfig | null = null
   private isCompleted: boolean = false
+  private isCheckingTokens: boolean = false
   private timeoutId: NodeJS.Timeout | null = null
+  private pollIntervalId: NodeJS.Timeout | null = null
   private resolvePromise: ((result: InAppLoginResult) => void) | null = null
   private loginStartTime: number = 0
   private lastTokenCheckTime: number = 0
@@ -46,7 +111,7 @@ export class InAppLoginManager extends EventEmitter {
   }
 
   async startLogin(options: InAppLoginOptions): Promise<InAppLoginResult> {
-    if (this.loginWindow) {
+    if (this.loginWindow && !this.loginWindow.isDestroyed()) {
       return {
         success: false,
         error: 'A login window is already open',
@@ -63,6 +128,7 @@ export class InAppLoginManager extends EventEmitter {
 
     this.foundTokens.clear()
     this.isCompleted = false
+    this.isCheckingTokens = false
     this.loginStartTime = Date.now()
     this.lastTokenCheckTime = 0
     this.options = options
@@ -81,6 +147,7 @@ export class InAppLoginManager extends EventEmitter {
 
       this.createLoginWindow()
       this.setupTokenInterception()
+      this.startTokenPolling()
     })
   }
 
@@ -111,8 +178,14 @@ export class InAppLoginManager extends EventEmitter {
       autoHideMenuBar: true,
     })
 
+    // Ensure beforeunload handlers on login pages can never block automatic closing
+    this.loginWindow.webContents.on('will-prevent-unload', (event) => {
+      event.preventDefault()
+    })
+
     this.loginWindow.once('ready-to-show', () => {
       this.loginWindow?.show()
+      this.loginWindow?.focus()
       this.emit('status', { status: 'ready', message: 'Login window ready - please log in' })
     })
 
@@ -133,13 +206,31 @@ export class InAppLoginManager extends EventEmitter {
     })
   }
 
+  private startTokenPolling(): void {
+    if (this.pollIntervalId) {
+      clearInterval(this.pollIntervalId)
+    }
+    this.pollIntervalId = setInterval(() => {
+      if (this.isCompleted) {
+        if (this.pollIntervalId) {
+          clearInterval(this.pollIntervalId)
+          this.pollIntervalId = null
+        }
+        return
+      }
+      if (!this.loginWindow || this.loginWindow.isDestroyed()) return
+      if (!this.hasMinTimePassed()) return
+      void this.checkForTokens()
+    }, TOKEN_POLL_INTERVAL_MS)
+  }
+
   private setupTokenInterception(): void {
     if (!this.loginSession || !this.config) return
 
     // Intercept response headers to capture Set-Cookie headers
     // This is needed for HttpOnly + Secure cookies that may not be accessible via cookies.get()
     this.loginSession.webRequest.onHeadersReceived((details, callback) => {
-      if (this.isCompleted) {
+      if (this.isCompleted || !this.config) {
         callback({})
         return
       }
@@ -147,8 +238,6 @@ export class InAppLoginManager extends EventEmitter {
       const setCookieHeaders = details.responseHeaders?.['set-cookie'] || details.responseHeaders?.['Set-Cookie']
       if (setCookieHeaders && Array.isArray(setCookieHeaders)) {
         for (const cookieHeader of setCookieHeaders) {
-          console.log('[InAppLogin] Set-Cookie header:', cookieHeader.substring(0, 100))
-          
           const cookieParts = cookieHeader.split(';')
           const nameValue = cookieParts[0]?.trim()
           if (nameValue) {
@@ -156,19 +245,16 @@ export class InAppLoginManager extends EventEmitter {
             if (equalIndex > 0) {
               const name = nameValue.substring(0, equalIndex)
               let value = nameValue.substring(equalIndex + 1)
-              
+
               // Remove surrounding quotes from the value (RFC 6265 allows quoted cookie values)
               if (value.startsWith('"') && value.endsWith('"')) {
                 value = value.slice(1, -1)
-                console.log('[InAppLogin] Removed quotes from cookie value:', name)
               }
-              
-              for (const source of this.config!.tokenSources) {
+
+              for (const source of this.config.tokenSources) {
                 if (source.type === 'cookie' && name === source.key) {
-                  console.log('[InAppLogin] Found target cookie in Set-Cookie header:', name)
                   if (this.isValidToken(value)) {
-                    console.log('[InAppLogin] Cookie token is valid from Set-Cookie header')
-                    this.emit('tokenFound', { key: source.key, value: value })
+                    this.emit('tokenFound', { key: source.key, value })
                   }
                 }
               }
@@ -181,7 +267,7 @@ export class InAppLoginManager extends EventEmitter {
     })
 
     this.loginSession.webRequest.onBeforeSendHeaders((details, callback) => {
-      if (this.isCompleted) {
+      if (this.isCompleted || !this.config) {
         callback({ requestHeaders: details.requestHeaders })
         return
       }
@@ -193,13 +279,18 @@ export class InAppLoginManager extends EventEmitter {
 
       const authHeader = details.requestHeaders['Authorization'] || details.requestHeaders['authorization']
       if (authHeader) {
-        for (const source of this.config!.tokenSources) {
+        for (const source of this.config.tokenSources) {
           if (source.type === 'networkHeader') {
+            if (!matchesUrlPattern(details.url, source.urlPattern)) {
+              continue
+            }
             let token = authHeader
             if (source.extractPattern) {
               const match = authHeader.match(new RegExp(source.extractPattern))
               if (match && match[1]) {
                 token = match[1]
+              } else {
+                continue
               }
             } else if (authHeader.startsWith('Bearer ')) {
               token = authHeader.substring(7)
@@ -215,38 +306,29 @@ export class InAppLoginManager extends EventEmitter {
     })
 
     this.loginSession.cookies.on('changed', async (_event, cookie, _cause, removed) => {
-      if (this.isCompleted || removed) return
+      if (this.isCompleted || removed || !this.config) return
+      if (!this.hasMinTimePassed()) return
 
-      console.log('[InAppLogin] Cookie changed:', { name: cookie.name, value: cookie.value ? cookie.value.substring(0, 50) + '...' : 'null', removed })
-
-      if (!this.hasMinTimePassed()) {
-        console.log('[InAppLogin] Min time not passed, skipping cookie check')
-        return
-      }
-
-      for (const source of this.config!.tokenSources) {
+      for (const source of this.config.tokenSources) {
         if (source.type === 'cookie' && cookie.name === source.key) {
-          console.log('[InAppLogin] Cookie matches source key:', source.key)
           if (this.isValidToken(cookie.value)) {
-            console.log('[InAppLogin] Cookie token is valid, emitting tokenFound')
             this.emit('tokenFound', { key: source.key, value: cookie.value })
-          } else {
-            console.log('[InAppLogin] Cookie token is invalid:', cookie.value ? cookie.value.substring(0, 50) : 'null')
           }
         }
       }
 
-      console.log('[InAppLogin] Checking all cookies after change')
       await this.checkForTokens()
     })
 
     this.loginWindow?.webContents.on('did-finish-load', () => {
-      console.log('[InAppLogin] Page finished loading, starting token checks')
+      this.delayedTokenCheck()
+    })
+
+    this.loginWindow?.webContents.on('did-navigate', () => {
       this.delayedTokenCheck()
     })
 
     this.loginWindow?.webContents.on('did-navigate-in-page', () => {
-      console.log('[InAppLogin] Page navigated, starting delayed token check')
       this.delayedTokenCheck()
     })
   }
@@ -257,7 +339,7 @@ export class InAppLoginManager extends EventEmitter {
 
   private delayedTokenCheck(): void {
     const now = Date.now()
-    if (now - this.lastTokenCheckTime < 2000) return
+    if (now - this.lastTokenCheckTime < 1000) return
     this.lastTokenCheckTime = now
 
     setTimeout(() => {
@@ -265,219 +347,166 @@ export class InAppLoginManager extends EventEmitter {
       if (!this.loginWindow || this.loginWindow.isDestroyed()) return
       if (this.loginWindow.webContents.isDestroyed()) return
       if (this.hasMinTimePassed()) {
-        this.checkForTokens()
+        void this.checkForTokens()
       }
-    }, 1000)
+    }, 800)
   }
 
   private isValidToken(value: string): boolean {
-    console.log('[InAppLogin] Checking token validity:', value.length, value.substring(0, 20))
-    
     if (!value || value.length < 5) {
-      console.log('[InAppLogin] Token rejected: too short or empty')
       return false
     }
-    
+
     // Check for JWT format (3 parts) or JWE format (5 parts)
     if (value.startsWith('eyJ')) {
       const parts = value.split('.')
-      
+
       // JWE format (5 parts) - used by Perplexity and some other providers
       if (parts.length === 5) {
-        console.log('[InAppLogin] Token appears to be JWE format (5 parts)')
-        // JWE tokens are encrypted, we can't decode them, but they're valid if properly formatted
-        if (value.length >= 100) {
-          console.log('[InAppLogin] Token accepted as valid JWE')
-          return true
-        }
-        console.log('[InAppLogin] JWE token rejected: too short')
-        return false
+        return value.length >= 100
       }
-      
+
       // JWT format (3 parts)
       if (parts.length === 3) {
         try {
           const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString())
-          console.log('[InAppLogin] JWT payload:', payload)
-          
+
           // Reject guest accounts
           if (payload.email && payload.email.includes('@guest.com')) {
-            console.log('[InAppLogin] Token rejected: guest account')
             return false
           }
-          
+
           if (payload && (payload.app_id || payload.sub || payload.exp || payload.id || payload.user_id || payload.uid || payload.email)) {
-            console.log('[InAppLogin] Token accepted as valid JWT')
             return true
           }
         } catch {
-          console.log('[InAppLogin] Token rejected: invalid JWT')
           return false
         }
       }
     }
-    
+
     // Accept long tokens (>= 64 chars) - includes base64 chars like / + and *
-    if (value.length >= 64 && /^[a-zA-Z0-9_\-+/*]+$/.test(value)) {
-      console.log('[InAppLogin] Token accepted as long token')
+    if (value.length >= 64 && /^[a-zA-Z0-9_\-+/*=]+$/.test(value)) {
       return true
     }
-    
+
     // Accept medium tokens (32-63 chars) - includes base64 chars and *
-    if (value.length >= 32 && value.length < 64 && /^[a-zA-Z0-9_\-+/*]+$/.test(value)) {
-      console.log('[InAppLogin] Token accepted as medium token')
+    if (value.length >= 32 && value.length < 64 && /^[a-zA-Z0-9_\-+/*=]+$/.test(value)) {
       return true
     }
-    
+
     // Accept Base64-encoded tokens (may contain = padding and /)
-    // This handles tokens like "SME5/AEwvmtjSu4XO18SYg=="
     if (value.length >= 20 && /^[a-zA-Z0-9_\-+/]+=*$/.test(value)) {
-      console.log('[InAppLogin] Token accepted as Base64 token')
       return true
     }
-    
+
     // Accept any token that looks like a valid string (at least 5 chars, no spaces)
-    // This handles short tokens like userId
     if (value.length >= 5 && !/\s/.test(value)) {
-      console.log('[InAppLogin] Token accepted as generic token')
       return true
     }
-    
-    console.log('[InAppLogin] Token rejected: does not match any pattern')
+
     return false
   }
 
   private async checkForTokens(): Promise<void> {
-    if (!this.loginWindow || this.isCompleted || !this.config) return
+    if (!this.loginWindow || this.isCompleted || !this.config || this.isCheckingTokens) return
 
-    if (this.loginWindow.isDestroyed()) {
-      console.log('[InAppLogin] Window is destroyed, skipping token check')
-      return
-    }
+    if (this.loginWindow.isDestroyed()) return
 
     const webContents = this.loginWindow.webContents
-    if (webContents.isDestroyed()) {
-      console.log('[InAppLogin] webContents is destroyed, skipping token check')
-      return
-    }
+    if (webContents.isDestroyed()) return
 
     const localStorageSources = this.config.tokenSources.filter((s) => s.type === 'localStorage')
     const cookieSources = this.config.tokenSources.filter((s) => s.type === 'cookie')
 
     if (localStorageSources.length === 0 && cookieSources.length === 0) return
 
-    console.log('[InAppLogin] Checking tokens, localStorage:', localStorageSources.map(s => s.key), 'cookies:', cookieSources.map(s => s.key))
-
+    this.isCheckingTokens = true
     try {
       for (const source of localStorageSources) {
-        if (webContents.isDestroyed() || this.isCompleted) {
-          console.log('[InAppLogin] webContents destroyed or login completed, stopping token check')
-          return
-        }
+        if (webContents.isDestroyed() || this.isCompleted) return
+        const escapedKey = JSON.stringify(source.key)
         const script = `
           (function() {
             try {
-              const value = localStorage.getItem('${source.key}');
-              console.log('[InAppLogin] localStorage.getItem("${source.key}"):', value);
-              return value || null;
+              return localStorage.getItem(${escapedKey}) || null;
             } catch (e) {
-              console.error('[InAppLogin] Error reading localStorage:', e);
               return null;
             }
           })()
         `
         const value = await webContents.executeJavaScript(script)
-        console.log('[InAppLogin] Got value from localStorage:', source.key, value ? value.substring(0, 50) + '...' : 'null')
 
         if (source.key === 'user_detail_agent' && value) {
           try {
             const parsed = JSON.parse(value)
             const realUserID = parsed.realUserID || parsed.id
             if (realUserID) {
-              console.log('[InAppLogin] Found realUserID from user_detail_agent:', realUserID)
               this.emit('tokenFound', { key: 'realUserID', value: String(realUserID) })
             }
-          } catch (e) {
-            console.error('[InAppLogin] Error parsing user_detail_agent:', e)
+          } catch {
+            // ignore invalid JSON
           }
           continue
         }
 
-        let tokenValue = value
-        if (value && value.startsWith('{') && value.endsWith('}')) {
-          try {
-            const parsed = JSON.parse(value)
-            if (parsed.value) {
-              tokenValue = parsed.value
-              console.log('[InAppLogin] Extracted token from JSON:', tokenValue.substring(0, 50) + '...')
-            }
-          } catch (e) {
-            console.error('[InAppLogin] Error parsing JSON token:', e)
-          }
-        }
-
-        if (tokenValue && typeof tokenValue === 'string' && this.isValidToken(tokenValue)) {
-          console.log('[InAppLogin] Token found and valid from localStorage:', source.key)
+        const tokenValue = extractStoredTokenValue(value)
+        if (tokenValue && this.isValidToken(tokenValue)) {
           const emitKey = source.key === '_token' ? 'token' : source.key
           this.emit('tokenFound', { key: emitKey, value: tokenValue })
         }
       }
 
-      for (const source of cookieSources) {
-        if (!this.loginSession) continue
-
+      if (cookieSources.length > 0 && this.loginSession && !this.isCompleted) {
         const allCookies = await this.loginSession.cookies.get({})
-        console.log('[InAppLogin] All cookies count:', allCookies.length)
-        console.log('[InAppLogin] All cookies:', allCookies.map(c => `${c.name}=${c.value?.substring(0, 20)}...`))
-        
         const targetDomains = this.config?.targetDomains || []
-        let cookiesToSearch = allCookies
-        
+        const cookiesToSearch = [...allCookies]
+
         for (const domain of targetDomains) {
           try {
             const domainCookies = await this.loginSession.cookies.get({ domain })
-            console.log(`[InAppLogin] Domain cookies for ${domain}:`, domainCookies.map(c => c.name))
             for (const dc of domainCookies) {
-              if (!cookiesToSearch.find(c => c.name === dc.name)) {
+              if (!cookiesToSearch.find((c) => c.name === dc.name)) {
                 cookiesToSearch.push(dc)
               }
             }
-          } catch (e) {
-            console.log(`[InAppLogin] Error getting cookies for domain ${domain}:`, e)
+          } catch {
+            // ignore domain query errors
           }
         }
-        
-        console.log('[InAppLogin] Combined cookies to search:', cookiesToSearch.map(c => c.name))
 
-        const cookie = cookiesToSearch.find(c => c.name === source.key)
-        if (cookie) {
-          console.log('[InAppLogin] Found cookie:', source.key, cookie.value ? cookie.value.substring(0, 50) + '...' : 'null')
-
-          if (cookie.value && this.isValidToken(cookie.value)) {
-            console.log('[InAppLogin] Token found and valid from cookie:', source.key, 'emitting tokenFound event')
-            const allCookiesObj: Record<string, string> = {}
-            for (const c of cookiesToSearch) {
-              if (c.value) {
-                allCookiesObj[c.name] = c.value
-              }
-            }
-            this.emit('tokenFound', { key: source.key, value: cookie.value, allCookies: allCookiesObj })
-          } else {
-            console.log('[InAppLogin] Cookie token is invalid:', source.key, cookie.value ? cookie.value.substring(0, 50) : 'null')
+        const allCookiesObj: Record<string, string> = {}
+        for (const c of cookiesToSearch) {
+          if (c.value) {
+            allCookiesObj[c.name] = c.value
           }
-        } else {
-          console.log('[InAppLogin] Cookie not found:', source.key)
+        }
+
+        for (const source of cookieSources) {
+          if (this.isCompleted) return
+          const cookie = cookiesToSearch.find((c) => c.name === source.key)
+          if (cookie && cookie.value && this.isValidToken(cookie.value)) {
+            this.emit('tokenFound', { key: source.key, value: cookie.value, allCookies: allCookiesObj })
+          }
         }
       }
     } catch (error) {
-      console.error('[InAppLogin] Error in checkForTokens:', error)
+      if (!this.isCompleted) {
+        console.error('[InAppLogin] Error in checkForTokens:', error)
+      }
+    } finally {
+      this.isCheckingTokens = false
     }
   }
 
-  completeWithSuccess(credentials: Record<string, string>): void {
+  completeWithSuccess(
+    credentials: Record<string, string>,
+    accountInfo?: InAppLoginResult['accountInfo']
+  ): void {
     this.complete({
       success: true,
       credentials,
+      accountInfo,
     })
   }
 
@@ -490,11 +519,31 @@ export class InAppLoginManager extends EventEmitter {
       this.timeoutId = null
     }
 
-    if (this.loginWindow && !this.loginWindow.isDestroyed()) {
-      this.loginWindow.close()
+    if (this.pollIntervalId) {
+      clearInterval(this.pollIntervalId)
+      this.pollIntervalId = null
     }
 
+    const win = this.loginWindow
+    this.loginWindow = null
+
     this.cleanup()
+
+    if (win && !win.isDestroyed()) {
+      win.removeAllListeners('closed')
+      try {
+        win.close()
+      } catch {
+        // fallback to destroy below
+      }
+      if (!win.isDestroyed()) {
+        try {
+          win.destroy()
+        } catch {
+          // ignore already destroyed
+        }
+      }
+    }
 
     if (this.resolvePromise) {
       this.resolvePromise(result)
@@ -505,9 +554,15 @@ export class InAppLoginManager extends EventEmitter {
   }
 
   private cleanup(): void {
+    if (this.pollIntervalId) {
+      clearInterval(this.pollIntervalId)
+      this.pollIntervalId = null
+    }
+
     if (this.loginSession) {
       try {
-        this.loginSession.webRequest.onBeforeSendHeaders(() => {})
+        this.loginSession.webRequest.onBeforeSendHeaders(null)
+        this.loginSession.webRequest.onHeadersReceived(null)
         this.loginSession.cookies.removeAllListeners()
       } catch (error) {
         console.error('[InAppLogin] Error cleaning up session:', error)
@@ -517,6 +572,7 @@ export class InAppLoginManager extends EventEmitter {
 
     this.loginWindow = null
     this.config = null
+    this.isCheckingTokens = false
   }
 
   cancel(): void {

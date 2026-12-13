@@ -129,10 +129,20 @@ export class TokenProviderOAuthAdapter extends BaseOAuthAdapter {
   }
 
   async validateToken(credentials: Record<string, string>): Promise<TokenValidationResult> {
+    const cookieFallback =
+      credentials.sessionid ||
+      credentials.m_session_id ||
+      (credentials.cookies && typeof credentials.cookies === 'object'
+        ? Object.entries(credentials.cookies as unknown as Record<string, string>)
+            .map(([k, v]) => `${k}=${v}`)
+            .join('; ')
+        : '')
     const value = (
       credentials[this.spec.credentialKey] ||
       credentials.token ||
+      credentials.accessToken ||
       credentials.cookie ||
+      cookieFallback ||
       ''
     ).trim()
 

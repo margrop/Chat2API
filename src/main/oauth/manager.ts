@@ -3,7 +3,8 @@
  * Manages authentication flows for providers, including local callback server and browser login
  */
 
-import { BrowserWindow, shell, app } from 'electron'
+import { BrowserWindow } from 'electron'
+import { openSafeExternalUrl } from '../utils/safeExternalUrl'
 import http from 'http'
 import { EventEmitter } from 'events'
 import {
@@ -258,7 +259,20 @@ export class OAuthManager extends EventEmitter {
    * Open browser
    */
   async openBrowser(url: string): Promise<void> {
-    await shell.openExternal(url)
+    const opened = await openSafeExternalUrl(url)
+    if (!opened) {
+      throw new Error('Blocked unsafe external URL protocol')
+    }
+  }
+
+  private focusMainWindow(): void {
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      if (this.mainWindow.isMinimized()) {
+        this.mainWindow.restore()
+      }
+      this.mainWindow.show()
+      this.mainWindow.focus()
+    }
   }
 
   /**
@@ -289,6 +303,10 @@ export class OAuthManager extends EventEmitter {
       const adapter = this.getAdapter(providerId, providerType)
       const collectedTokens: Record<string, string> = {}
       let isValidating = false
+      let pendingRevalidate = false
+      let settled = false
+      let lastFailedFingerprint = ''
+      let validationTimeout: NodeJS.Timeout | null = null
 
       const statusHandler = (event: { status: string; message: string }) => {
         this.sendProgressToRenderer({
@@ -297,10 +315,21 @@ export class OAuthManager extends EventEmitter {
         })
       }
 
-      const completeHandler = (result: { success: boolean; credentials?: Record<string, string>; error?: string }) => {
+      const completeHandler = (result: InAppLoginResult) => {
+        if (settled) return
+        settled = true
+
+        if (validationTimeout) {
+          clearTimeout(validationTimeout)
+          validationTimeout = null
+        }
+
         inAppLoginManager.off('status', statusHandler)
         inAppLoginManager.off('tokenFound', tokenFoundHandler)
         inAppLoginManager.off('complete', completeHandler)
+
+        // Return focus to main window so user immediately returns to the previous page
+        this.focusMainWindow()
 
         if (result.success && result.credentials) {
           this.emit('statusChange', 'success')
@@ -313,6 +342,7 @@ export class OAuthManager extends EventEmitter {
             providerId,
             providerType,
             credentials: result.credentials,
+            accountInfo: result.accountInfo,
           })
         } else {
           this.emit('statusChange', 'error')
@@ -325,53 +355,52 @@ export class OAuthManager extends EventEmitter {
         }
       }
 
-      let validationTimeout: NodeJS.Timeout | null = null
+      const buildFingerprint = (): string => {
+        const keys = Object.keys(collectedTokens).filter((k) => k !== 'cookies').sort()
+        return keys.map((k) => `${k}=${collectedTokens[k]}`).join('|')
+      }
 
       const tokenFoundHandler = async (event: { key: string; value: string; allCookies?: Record<string, string> }) => {
-        console.log('[OAuthManager] tokenFoundHandler called, isValidating:', isValidating, 'event:', event.key, event.value.substring(0, 50) + '...')
+        if (settled) return
 
-        // Store the token
+        const prevValue = collectedTokens[event.key]
         collectedTokens[event.key] = event.value
-        
-        // Store all cookies if provided (needed for Cloudflare-protected requests)
+
         if (event.allCookies) {
           collectedTokens['cookies'] = event.allCookies as any
-          console.log('[OAuthManager] Stored all cookies:', Object.keys(event.allCookies).length, 'cookies')
         }
-        
-        console.log('[OAuthManager] Collected tokens:', Object.keys(collectedTokens))
+
+        const fingerprint = buildFingerprint()
+        // Avoid spamming validateToken with identical credentials that just failed
+        if (prevValue === event.value && fingerprint === lastFailedFingerprint) {
+          return
+        }
 
         // For MiniMax, we need both token and realUserID before validating
         if (providerType === 'minimax') {
           if (!collectedTokens.token) {
-            console.log('[OAuthManager] Waiting for JWT token...')
             return
           }
 
-          // If we just got the token, wait a bit for realUserID to be collected
           if (event.key === 'token' && !collectedTokens.realUserID) {
-            console.log('[OAuthManager] Got token, waiting for realUserID...')
-
-            // Clear any existing timeout
             if (validationTimeout) {
               clearTimeout(validationTimeout)
             }
-
-            // Wait 500ms for realUserID to be collected
             validationTimeout = setTimeout(() => {
-              console.log('[OAuthManager] Proceeding with validation, collected tokens:', Object.keys(collectedTokens))
-              validateAndComplete()
+              void validateAndComplete()
             }, 500)
             return
           }
 
-          // If we got realUserID but already have token, trigger validation immediately
-          if (event.key === 'realUserID' && collectedTokens.token && !isValidating) {
-            console.log('[OAuthManager] Got realUserID, token already available, validating...')
+          if (event.key === 'realUserID' && collectedTokens.token) {
             if (validationTimeout) {
               clearTimeout(validationTimeout)
             }
-            validateAndComplete()
+            if (isValidating) {
+              pendingRevalidate = true
+              return
+            }
+            void validateAndComplete()
             return
           }
         }
@@ -383,53 +412,45 @@ export class OAuthManager extends EventEmitter {
           const hasPhToken = collectedTokens.xiaomichatbot_ph || collectedTokens.ph_token
 
           if (!hasServiceToken || !hasUserId || !hasPhToken) {
-            console.log('[OAuthManager] Waiting for all Mimo tokens...', {
-              hasServiceToken: !!hasServiceToken,
-              hasUserId: !!hasUserId,
-              hasPhToken: !!hasPhToken,
-            })
-            
-            // Clear any existing timeout
             if (validationTimeout) {
               clearTimeout(validationTimeout)
             }
-
-            // Wait 500ms for all tokens to be collected
             validationTimeout = setTimeout(() => {
-              console.log('[OAuthManager] Proceeding with Mimo validation, collected tokens:', Object.keys(collectedTokens))
-              validateAndComplete()
+              void validateAndComplete()
             }, 500)
             return
           }
 
-          // All tokens collected, trigger validation immediately
-          if (!isValidating) {
-            console.log('[OAuthManager] All Mimo tokens collected, validating...')
-            if (validationTimeout) {
-              clearTimeout(validationTimeout)
-            }
-            validateAndComplete()
+          if (validationTimeout) {
+            clearTimeout(validationTimeout)
+          }
+          if (isValidating) {
+            pendingRevalidate = true
             return
           }
+          void validateAndComplete()
+          return
         }
 
-        // For non-MiniMax/Mimo providers, validate immediately when we have a token
-        if (providerType !== 'minimax' && providerType !== 'mimo') {
-          if (isValidating) {
-            console.log('[OAuthManager] Already validating, skipping')
-            return
-          }
-          validateAndComplete()
+        // For all other providers, validate immediately; queue revalidation if already validating
+        if (isValidating) {
+          pendingRevalidate = true
+          return
         }
+        void validateAndComplete()
       }
 
       const validateAndComplete = async () => {
+        if (settled) return
         if (isValidating) {
-          console.log('[OAuthManager] Already validating, skipping')
+          pendingRevalidate = true
           return
         }
 
         isValidating = true
+        pendingRevalidate = false
+        const currentFingerprint = buildFingerprint()
+
         this.sendProgressToRenderer({
           status: 'pending',
           message: 'Validating token...',
@@ -444,25 +465,18 @@ export class OAuthManager extends EventEmitter {
             const realUserID = collectedTokens.realUserID
 
             if (realUserID) {
-              const combinedToken = `${realUserID}+${token}`
-              validationCredentials = { token: combinedToken }
+              validationCredentials = { token: `${realUserID}+${token}` }
               finalCredentials = { token, realUserID }
-              console.log('[OAuthManager] MiniMax: Using combined token for validation, saving separately')
             } else {
               validationCredentials = { token }
               finalCredentials = { token }
-              console.log('[OAuthManager] MiniMax: Using token only (realUserID not found)')
             }
           } else if (providerType === 'mimo') {
             const serviceToken = collectedTokens.serviceToken || collectedTokens.service_token
             const userId = collectedTokens.userId || collectedTokens.user_id
             const phToken = collectedTokens.xiaomichatbot_ph || collectedTokens.ph_token
 
-            console.log('[OAuthManager] Mimo collectedTokens:', JSON.stringify(collectedTokens, null, 2))
-            console.log('[OAuthManager] Mimo extracted values:', { serviceToken: serviceToken?.substring(0, 20), userId, phToken: phToken?.substring(0, 20) })
-
             if (!serviceToken || !userId || !phToken) {
-              console.log('[OAuthManager] Mimo: Missing required tokens, aborting validation')
               this.sendProgressToRenderer({
                 status: 'pending',
                 message: 'Missing required tokens, waiting for valid login...',
@@ -476,39 +490,39 @@ export class OAuthManager extends EventEmitter {
               user_id: userId,
               ph_token: phToken,
             }
-            finalCredentials = {
-              service_token: serviceToken,
-              user_id: userId,
-              ph_token: phToken,
-            }
-            console.log('[OAuthManager] Mimo: Final credentials prepared:', Object.keys(finalCredentials))
+            finalCredentials = { ...validationCredentials }
           } else {
             validationCredentials = { ...collectedTokens }
             finalCredentials = { ...collectedTokens }
           }
 
-          console.log('[OAuthManager] Calling adapter.validateToken with credentials:', Object.keys(validationCredentials))
           const validation = await adapter.validateToken(validationCredentials)
-          console.log('[OAuthManager] Validation result:', validation)
+
+          if (settled) return
 
           if (validation.valid) {
-            console.log('[OAuthManager] Token is valid, completing login with credentials:', JSON.stringify(finalCredentials, null, 2))
-            inAppLoginManager.completeWithSuccess(finalCredentials)
-          } else {
-            console.log('[OAuthManager] Token validation failed:', validation.error)
-            this.sendProgressToRenderer({
-              status: 'pending',
-              message: `Token invalid: ${validation.error}, waiting for valid login...`,
-            })
-            isValidating = false
+            inAppLoginManager.completeWithSuccess(finalCredentials, validation.accountInfo)
+            return
           }
+
+          lastFailedFingerprint = currentFingerprint
+          this.sendProgressToRenderer({
+            status: 'pending',
+            message: `Token invalid: ${validation.error}, waiting for valid login...`,
+          })
         } catch (error) {
           console.error('[OAuthManager] Validation error:', error)
+          lastFailedFingerprint = currentFingerprint
           this.sendProgressToRenderer({
             status: 'pending',
             message: 'Validation error, waiting for valid login...',
           })
+        } finally {
           isValidating = false
+          if (!settled && pendingRevalidate && buildFingerprint() !== lastFailedFingerprint) {
+            pendingRevalidate = false
+            void validateAndComplete()
+          }
         }
       }
 
