@@ -22,10 +22,15 @@ import {
 } from '../utils/streamToolHandler'
 
 const AGENT_BASE_URL = 'https://agent.minimaxi.com'
+const CLOUD_API_BASE_URL = 'https://agent.minimax.cn'
+const CLOUD_STREAM_BASE_URL = 'https://agent-stream.minimax.cn'
+const MINIMAX_CLOUD_SIGN_SECRET = 'I*7Cf%WZ#S&%1RlZJ&C2'
+
+const cloudAgentCache = new Map<string, { agentName: string; cachedAt: number }>()
 
 const FAKE_HEADERS = {
   Accept: 'application/json, text/plain, */*',
-  'Accept-Encoding': 'gzip, deflate, br, zstd',
+  'Accept-Encoding': 'gzip, deflate, br',
   'Accept-Language': 'zh-CN,zh;q=0.9',
   'Cache-Control': 'no-cache',
   Origin: 'https://agent.minimaxi.com',
@@ -37,6 +42,309 @@ const FAKE_HEADERS = {
   'Sec-Fetch-Mode': 'cors',
   'Sec-Fetch-Site': 'same-origin',
   'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36',
+}
+
+export interface MiniMaxCloudSignedRequest {
+  url: string
+  headers: Record<string, string>
+  bodyJson?: string
+}
+
+export function buildMiniMaxCloudSignedRequest(options: {
+  baseUrl: string
+  path: string
+  token: string
+  userId: string
+  deviceId?: string
+  uuid?: string
+  body?: Record<string, unknown>
+  now?: number
+}): MiniMaxCloudSignedRequest {
+  const now = options.now ?? Date.now()
+  const ts = String(Math.floor(now / 1000))
+  const unix = String(Math.floor(now / 1000) * 1000)
+  const uuid = options.uuid || options.userId || crypto.randomUUID()
+
+  const queryEntries: Record<string, string> = {
+    device_platform: 'web',
+    biz_id: '3',
+    app_id: '3001',
+    version_code: '22201',
+    unix,
+    timezone_offset: '28800',
+    sys_language: 'zh',
+    lang: 'zh',
+    uuid,
+    ...(options.deviceId ? { device_id: String(options.deviceId) } : {}),
+    os_name: 'Mac',
+    browser_name: 'Chrome',
+    device_memory: '8',
+    cpu_core_num: '8',
+    browser_language: 'zh-CN',
+    browser_platform: 'MacIntel',
+    user_id: options.userId,
+    screen_width: '1920',
+    screen_height: '1080',
+    token: options.token,
+    client: 'web',
+    region: 'cn',
+  }
+
+  const qs = new URLSearchParams(queryEntries).toString()
+  const sep = options.path.includes('?') ? '&' : '?'
+  const fullUri = `${options.path}${sep}${qs}`
+  const bodyJson = options.body === undefined ? undefined : JSON.stringify(options.body)
+  const yyBody = bodyJson ?? '{}'
+  const yy = md5(`${encodeURIComponent(fullUri)}_${yyBody}${md5(unix)}ooui`)
+  const signature =
+    bodyJson === undefined
+      ? md5(`${ts}${MINIMAX_CLOUD_SIGN_SECRET}`)
+      : md5(`${ts}${MINIMAX_CLOUD_SIGN_SECRET}${bodyJson}`)
+
+  const isSameOrigin = options.baseUrl === CLOUD_API_BASE_URL
+  return {
+    url: `${options.baseUrl}${fullUri}`,
+    bodyJson,
+    headers: {
+      Accept: '*/*',
+      'Accept-Encoding': 'gzip, deflate, br',
+      'Accept-Language': 'zh-CN,zh;q=0.9',
+      'Content-Type': 'application/json',
+      Origin: CLOUD_API_BASE_URL,
+      Referer: `${CLOUD_API_BASE_URL}/`,
+      'Sec-Fetch-Dest': 'empty',
+      'Sec-Fetch-Mode': 'cors',
+      'Sec-Fetch-Site': isSameOrigin ? 'same-origin' : 'same-site',
+      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36',
+      token: options.token,
+      'x-timestamp': ts,
+      'x-signature': signature,
+      yy,
+    },
+  }
+}
+
+export function createMiniMaxCloudStreamTransform(
+  sourceStream: NodeJS.ReadableStream,
+  model: string,
+  sessionId: string,
+  onEnd?: (sessionId: string) => Promise<void>
+): PassThrough {
+  const transStream = new PassThrough()
+  const created = unixTimestamp()
+  const toolState: ToolCallState = createToolCallState()
+  let isFirstChunk = true
+  let hasEmittedContent = false
+  let hasEmittedThinking = false
+  let ended = false
+
+  const baseChunk = createBaseChunk(sessionId, model, created)
+
+  const emitDelta = (delta: Record<string, unknown>, finishReason: string | null = null) => {
+    if (ended) return
+    const payloadDelta = isFirstChunk ? { role: 'assistant', ...delta } : delta
+    isFirstChunk = false
+    const chunk = {
+      ...baseChunk,
+      choices: [{ index: 0, delta: payloadDelta, finish_reason: finishReason }],
+    }
+    transStream.write(`data: ${JSON.stringify(chunk)}\n\n`)
+  }
+
+  const finishStream = (reason: string = 'stop') => {
+    if (ended) return
+    ended = true
+
+    const flushed = flushToolCallBuffer(toolState, baseChunk, 'minimax')
+    for (const chunk of flushed) {
+      transStream.write(`data: ${JSON.stringify(chunk)}\n\n`)
+    }
+
+    const finalReason = toolState.hasEmittedToolCall ? 'tool_calls' : reason
+    const endChunk = {
+      ...baseChunk,
+      choices: [{ index: 0, delta: {}, finish_reason: finalReason }],
+    }
+    transStream.write(`data: ${JSON.stringify(endChunk)}\n\n`)
+    transStream.end('data: [DONE]\n\n')
+
+    if (onEnd) {
+      onEnd(sessionId).catch((err) => console.error('[MiniMax Cloud] Failed in onEnd:', err))
+    }
+  }
+
+  const parser = createParser({
+    onEvent(event: EventSourceMessage) {
+      if (ended || !event.data || event.data === '[DONE]') return
+      try {
+        const parsed = JSON.parse(event.data)
+
+        // Incremental chunks: type === 6
+        if (parsed.type === 6 && parsed.agent_message_chunk) {
+          const chunk = parsed.agent_message_chunk
+          if (typeof chunk.thinking_content === 'string' && chunk.thinking_content.length > 0) {
+            hasEmittedThinking = true
+            emitDelta({ reasoning_content: chunk.thinking_content })
+          }
+          if (typeof chunk.msg_content === 'string' && chunk.msg_content.length > 0) {
+            hasEmittedContent = true
+            const { chunks } = processStreamContent(
+              chunk.msg_content,
+              toolState,
+              baseChunk,
+              isFirstChunk,
+              'minimax'
+            )
+            for (const c of chunks) {
+              isFirstChunk = false
+              transStream.write(`data: ${JSON.stringify(c)}\n\n`)
+            }
+          }
+          if (chunk.finish === true) {
+            finishStream(chunk.finish_reason || 'stop')
+          }
+          return
+        }
+
+        // Complete message summary: type === 2 (assistant)
+        if (parsed.type === 2 && parsed.agent_message && parsed.agent_message.role === 'assistant') {
+          const msg = parsed.agent_message
+          if (!hasEmittedThinking && typeof msg.thinking_content === 'string' && msg.thinking_content.length > 0) {
+            hasEmittedThinking = true
+            emitDelta({ reasoning_content: msg.thinking_content })
+          }
+          if (!hasEmittedContent && typeof msg.msg_content === 'string' && msg.msg_content.length > 0) {
+            hasEmittedContent = true
+            const { chunks } = processStreamContent(
+              msg.msg_content,
+              toolState,
+              baseChunk,
+              isFirstChunk,
+              'minimax'
+            )
+            for (const c of chunks) {
+              isFirstChunk = false
+              transStream.write(`data: ${JSON.stringify(c)}\n\n`)
+            }
+          }
+          finishStream(msg.finish_reason || 'stop')
+        }
+      } catch {
+        // Ignore malformed SSE lines
+      }
+    },
+  })
+
+  sourceStream.on('data', (chunk: Buffer | string) => {
+    if (!ended) {
+      parser.feed(typeof chunk === 'string' ? chunk : chunk.toString('utf8'))
+    }
+  })
+
+  sourceStream.on('end', () => {
+    finishStream('stop')
+  })
+
+  sourceStream.on('error', (err) => {
+    console.error('[MiniMax Cloud] Stream error:', err)
+    finishStream('stop')
+  })
+
+  return transStream
+}
+
+export async function collectMiniMaxCloudResponse(
+  sourceStream: NodeJS.ReadableStream,
+  model: string,
+  sessionId: string
+): Promise<any> {
+  const created = unixTimestamp()
+  let thinkingAcc = ''
+  let contentAcc = ''
+  let finalThinking = ''
+  let finalContent = ''
+  let finishReason = 'stop'
+  let usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number } = {
+    prompt_tokens: 1,
+    completion_tokens: 1,
+    total_tokens: 2,
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const parser = createParser({
+      onEvent(event: EventSourceMessage) {
+        if (!event.data || event.data === '[DONE]') return
+        try {
+          const parsed = JSON.parse(event.data)
+          if (parsed.type === 6 && parsed.agent_message_chunk) {
+            const chunk = parsed.agent_message_chunk
+            if (typeof chunk.thinking_content === 'string') {
+              thinkingAcc += chunk.thinking_content
+            }
+            if (typeof chunk.msg_content === 'string') {
+              contentAcc += chunk.msg_content
+            }
+            if (chunk.finish === true && chunk.finish_reason) {
+              finishReason = chunk.finish_reason
+            }
+          } else if (parsed.type === 2 && parsed.agent_message && parsed.agent_message.role === 'assistant') {
+            const msg = parsed.agent_message
+            if (typeof msg.thinking_content === 'string' && msg.thinking_content.length > 0) {
+              finalThinking = msg.thinking_content
+            }
+            if (typeof msg.msg_content === 'string' && msg.msg_content.length > 0) {
+              finalContent = msg.msg_content
+            }
+            if (msg.finish_reason) {
+              finishReason = msg.finish_reason
+            }
+            if (msg.usage && typeof msg.usage === 'object') {
+              const promptTokens = Number(msg.usage.input_tokens) || 1
+              const completionTokens = Number(msg.usage.output_tokens) || 1
+              const totalTokens = Number(msg.usage.total_tokens) || promptTokens + completionTokens
+              usage = {
+                prompt_tokens: promptTokens,
+                completion_tokens: completionTokens,
+                total_tokens: totalTokens,
+              }
+            }
+          }
+        } catch {
+          // ignore malformed SSE chunk
+        }
+      },
+    })
+
+    sourceStream.on('data', (chunk: Buffer | string) => {
+      parser.feed(typeof chunk === 'string' ? chunk : chunk.toString('utf8'))
+    })
+    sourceStream.on('end', () => resolve())
+    sourceStream.on('error', (err) => reject(err))
+  })
+
+  const fullContent = finalContent || contentAcc
+  const fullThinking = finalThinking || thinkingAcc
+  const { content: cleanContent, toolCalls } = parseToolCallsFromText(fullContent, 'minimax')
+
+  return {
+    id: String(sessionId),
+    model,
+    object: 'chat.completion',
+    choices: [
+      {
+        index: 0,
+        message: {
+          role: 'assistant',
+          content: toolCalls.length > 0 ? null : cleanContent,
+          ...(fullThinking ? { reasoning_content: fullThinking } : {}),
+          ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+        },
+        finish_reason: toolCalls.length > 0 ? 'tool_calls' : finishReason,
+      },
+    ],
+    usage,
+    created,
+  }
 }
 
 const FAKE_USER_DATA: Record<string, any> = {
@@ -546,13 +854,97 @@ export class MiniMaxAdapter {
     }
   }
 
+  private async getCloudAgentName(deviceInfo?: DeviceInfo): Promise<string> {
+    const cacheKey = this.realUserID || this.account.id
+    const cached = cloudAgentCache.get(cacheKey)
+    if (cached && Date.now() - cached.cachedAt < 600000) {
+      return cached.agentName
+    }
+
+    const signed = buildMiniMaxCloudSignedRequest({
+      baseUrl: CLOUD_API_BASE_URL,
+      path: '/minimax-cloud/api/v1/agent',
+      token: this.jwtToken,
+      userId: this.realUserID,
+      deviceId: deviceInfo?.deviceId,
+      uuid: deviceInfo?.uuid,
+    })
+
+    const response = await axios.get(signed.url, {
+      headers: signed.headers,
+      timeout: 15000,
+      validateStatus: () => true,
+    })
+
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(`MiniMax API error: HTTP ${response.status}`)
+    }
+    if (response.status !== 200 || response.data?.base_resp?.status_code !== 0) {
+      const msg = response.data?.base_resp?.status_msg || response.data?.error || `HTTP ${response.status}`
+      throw new Error(`MiniMax Cloud get agent failed: ${msg}`)
+    }
+
+    const agents: Array<{ name?: string }> = Array.isArray(response.data?.agents) ? response.data.agents : []
+    const agentName = agents.find((a) => typeof a?.name === 'string' && a.name.trim())?.name?.trim()
+    if (!agentName) {
+      throw new Error('MiniMax Cloud returned no available agent')
+    }
+
+    cloudAgentCache.set(cacheKey, { agentName, cachedAt: Date.now() })
+    return agentName
+  }
+
+  private async createCloudSession(modelId: string, deviceInfo?: DeviceInfo): Promise<string> {
+    const agentName = await this.getCloudAgentName(deviceInfo)
+    const body = {
+      model: {
+        provider_id: 'minimax',
+        model_id: modelId,
+        reasoning: true,
+        thinking: { effort: 'default' },
+        context_limit: 400000,
+      },
+    }
+
+    const signed = buildMiniMaxCloudSignedRequest({
+      baseUrl: CLOUD_API_BASE_URL,
+      path: `/minimax-cloud/api/v1/agent/${encodeURIComponent(agentName)}/session`,
+      token: this.jwtToken,
+      userId: this.realUserID,
+      deviceId: deviceInfo?.deviceId,
+      uuid: deviceInfo?.uuid,
+      body,
+    })
+
+    const response = await axios.post(signed.url, signed.bodyJson, {
+      headers: signed.headers,
+      timeout: 15000,
+      validateStatus: () => true,
+    })
+
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(`MiniMax API error: HTTP ${response.status}`)
+    }
+    if (response.status !== 200 || response.data?.base_resp?.status_code !== 0 || !response.data?.session_id) {
+      const msg = response.data?.base_resp?.status_msg || response.data?.error || `HTTP ${response.status}`
+      throw new Error(`MiniMax Cloud create session failed: ${msg}`)
+    }
+
+    return String(response.data.session_id)
+  }
+
   async chatCompletion(request: ChatCompletionRequest): Promise<{ response: AxiosResponse | null; stream: { session: ClientHttp2Session; stream: ClientHttp2Stream } | null; chatId: string }> {
     console.log('[MiniMax] chatCompletion called with model:', request.model, 'stream:', request.stream)
     
     this.model = request.model || 'MiniMax-M4'
     this.created = unixTimestamp()
     
-    const deviceInfo = await this.requestDeviceInfo()
+    let deviceInfo: DeviceInfo | undefined
+    try {
+      deviceInfo = await this.requestDeviceInfo()
+    } catch (err) {
+      console.warn('[MiniMax] Device register skipped for Cloud API:', err instanceof Error ? err.message : err)
+    }
     
     const messages = [...request.messages]
     
@@ -573,110 +965,98 @@ export class MiniMaxAdapter {
       }
     }
     
-    const requestBody = this.messagesPrepare(messages, toolsPrompt, false)
-    
-    let msgId: string = ''
-    let chatId: string = request.chatId || ''
-    
-    if (chatId) {
-      console.log('[MiniMax] Using existing chat:', chatId)
-      const sendResponse = await this.request('POST', '/matrix/api/v1/chat/send_msg', {
-        ...requestBody,
-        chat_id: chatId,
-      }, deviceInfo)
-      
-      if (sendResponse.status !== 200) {
-        throw new Error(`MiniMax API error: HTTP ${sendResponse.status}`)
-      }
-      
-      const { msg_id, base_resp } = sendResponse.data
-      if (base_resp?.status_code !== 0) {
-        throw new Error(`Send message failed: ${base_resp?.status_msg || 'Unknown error'}`)
-      }
-      msgId = msg_id
-    } else {
-      const sendResponse = await this.request('POST', '/matrix/api/v1/chat/send_msg', requestBody, deviceInfo)
-      
-      console.log('[MiniMax] Send response status:', sendResponse.status)
-      
-      if (sendResponse.status !== 200) {
-        console.error('[MiniMax] Error response:', JSON.stringify(sendResponse.data))
-        throw new Error(`MiniMax API error: HTTP ${sendResponse.status} - ${JSON.stringify(sendResponse.data)}`)
-      }
-      
-      const result = sendResponse.data
-      const base_resp = result.base_resp
-      
-      if (base_resp?.status_code !== 0) {
-        throw new Error(`Send message failed: ${base_resp?.status_msg || 'Unknown error'}`)
-      }
-      
-      chatId = result.chat_id
-      msgId = result.msg_id
-      console.log('[MiniMax] Message sent, chat_id:', chatId, 'msg_id:', msgId)
+    const prepared = this.messagesPrepare(messages, toolsPrompt, false)
+    const content = prepared.text || ''
+    const sessionId = request.chatId || (await this.createCloudSession(this.model, deviceInfo))
+
+    const msgBody = {
+      content,
+      model: {
+        provider_id: 'minimax',
+        model_id: this.model,
+        reasoning: true,
+        thinking: { effort: 'default' },
+        context_limit: 400000,
+      },
+      turn_id: crypto.randomUUID(),
+      worktreeMode: false,
     }
-    
-    if (request.stream === true) {
-      // Only delete chat in single-turn mode with deleteAfterChat enabled
-      // Import shouldDeleteSession from forwarder
-      const shouldDeleteSession = () => {
-        const config = (global as any).storeManager?.getConfig()
-        return config?.mode === 'single' && config?.deleteAfterTimeout
+
+    const signed = buildMiniMaxCloudSignedRequest({
+      baseUrl: CLOUD_STREAM_BASE_URL,
+      path: `/minimax-cloud/api/v1/session/${encodeURIComponent(sessionId)}/message`,
+      token: this.jwtToken,
+      userId: this.realUserID,
+      deviceId: deviceInfo?.deviceId,
+      uuid: deviceInfo?.uuid,
+      body: msgBody,
+    })
+
+    const streamResponse = await axios.post(signed.url, signed.bodyJson, {
+      headers: {
+        ...signed.headers,
+        Accept: 'text/event-stream, */*',
+      },
+      responseType: 'stream',
+      timeout: 120000,
+      validateStatus: () => true,
+    })
+
+    if (streamResponse.status >= 400) {
+      let errText = ''
+      try {
+        for await (const chunk of streamResponse.data as NodeJS.ReadableStream) {
+          errText += typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+        }
+      } catch {
+        // ignore read error
       }
-      
-      const onEnd = shouldDeleteSession() ? async (chatId: string) => {
-        await this.deleteChat(chatId)
-      } : undefined
-      
-      const transStream = this.createPollingStream(chatId, deviceInfo, this.model, onEnd)
-      return { 
-        response: null, 
-        stream: { session: null as any, stream: transStream as any }, 
-        chatId 
-      }
+      throw new Error(`MiniMax API error: HTTP ${streamResponse.status}${errText ? ` - ${errText.slice(0, 200)}` : ''}`)
     }
-    
-    const aiMessage = await this.pollForResponse(chatId, deviceInfo)
-    
-    // Delete chat after response if in single-turn mode with deleteAfterChat enabled
+
     const shouldDeleteSession = () => {
       const config = (global as any).storeManager?.getConfig()
       return config?.mode === 'single' && config?.deleteAfterTimeout
     }
-    
-    if (shouldDeleteSession()) {
-      await this.deleteChat(chatId).catch(err => console.error('[MiniMax] Failed to delete chat:', err))
+
+    if (request.stream === true) {
+      const onEnd = shouldDeleteSession()
+        ? async (sid: string) => {
+            await this.deleteChat(sid)
+          }
+        : undefined
+      const transStream = createMiniMaxCloudStreamTransform(
+        streamResponse.data as NodeJS.ReadableStream,
+        this.model,
+        sessionId,
+        onEnd
+      )
+      return {
+        response: null,
+        stream: { session: null as any, stream: transStream as any },
+        chatId: sessionId,
+      }
     }
-    
-    const content = aiMessage?.msg_content || ''
-    const thinkingContent = aiMessage?.extra_info?.thinking_content || ''
-    const { content: cleanContent, toolCalls } = parseToolCallsFromText(content, 'minimax')
-    
-    const response = {
+
+    const data = await collectMiniMaxCloudResponse(
+      streamResponse.data as NodeJS.ReadableStream,
+      this.model,
+      sessionId
+    )
+
+    if (shouldDeleteSession()) {
+      await this.deleteChat(sessionId).catch((err) => console.error('[MiniMax] Failed to delete chat:', err))
+    }
+
+    const response: AxiosResponse = {
       status: 200,
       statusText: 'OK',
       headers: {},
       config: {} as any,
-      data: {
-        id: String(chatId),
-        model: this.model,
-        object: 'chat.completion',
-        choices: [{
-          index: 0,
-          message: {
-            role: 'assistant',
-            content: toolCalls.length > 0 ? null : cleanContent,
-            ...(thinkingContent ? { reasoning_content: thinkingContent } : {}),
-            ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {})
-          },
-          finish_reason: toolCalls.length > 0 ? 'tool_calls' : 'stop',
-        }],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-        created: this.created,
-      },
+      data,
     }
-    
-    return { response, stream: null, chatId }
+
+    return { response, stream: null, chatId: sessionId }
   }
 
   private async pollForResponse(chatId: string, deviceInfo: DeviceInfo, maxPolls = 120, pollInterval = 1000): Promise<any> {
@@ -876,7 +1256,27 @@ export class MiniMaxAdapter {
   }
 
   async deleteChat(chatId: string): Promise<boolean> {
-    const maxRetries = 3
+    if (!chatId) return false
+    try {
+      const signed = buildMiniMaxCloudSignedRequest({
+        baseUrl: CLOUD_API_BASE_URL,
+        path: `/minimax-cloud/api/v1/session/${encodeURIComponent(chatId)}`,
+        token: this.jwtToken,
+        userId: this.realUserID,
+      })
+      const cloudRes = await axios.delete(signed.url, {
+        headers: signed.headers,
+        timeout: 10000,
+        validateStatus: () => true,
+      })
+      if (cloudRes.status === 200 && cloudRes.data?.base_resp?.status_code === 0) {
+        return true
+      }
+    } catch {
+      // Fall through to legacy cleanup best-effort
+    }
+
+    const maxRetries = 1
     const retryDelay = 2000
     
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
