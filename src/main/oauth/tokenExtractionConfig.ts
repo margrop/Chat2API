@@ -45,6 +45,12 @@ export const TOKEN_EXTRACTION_CONFIGS: Record<ProviderType, TokenExtractionConfi
         type: 'localStorage',
         key: 'userToken',
       },
+      {
+        type: 'networkHeader',
+        key: 'userToken',
+        urlPattern: '*://chat.deepseek.com/api/*',
+        extractPattern: '^Bearer\\s+(.+)$',
+      },
     ],
     targetDomains: ['.deepseek.com', 'deepseek.com'],
     successUrlPatterns: [/chat\.deepseek\.com/i],
