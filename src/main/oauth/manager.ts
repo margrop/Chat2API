@@ -345,6 +345,32 @@ export class OAuthManager extends EventEmitter {
       }
     }
 
+    if (providerType === 'minimax') {
+      const rawToken = credentials.token || ''
+      const jwtToken = rawToken.includes('+') ? rawToken.split('+')[1] : rawToken
+      const explicitUserId = rawToken.includes('+') ? rawToken.split('+')[0] : ''
+      if (!jwtToken) return null
+
+      const res = await inAppLoginManager.fetchWithSession(
+        'https://agent.minimaxi.com/v1/api/user/credit',
+        {
+          method: 'GET',
+          headers: {
+            token: jwtToken,
+            Accept: 'application/json, text/plain, */*',
+          },
+        }
+      )
+      if (!res || res.status !== 200 || res.data?.statusInfo?.code !== 0) return null
+      return {
+        valid: true,
+        tokenType: 'jwt',
+        accountInfo: {
+          userId: explicitUserId || undefined,
+        },
+      }
+    }
+
     return null
   }
 

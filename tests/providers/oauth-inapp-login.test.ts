@@ -109,7 +109,11 @@ test('InAppLoginManager and OAuthManager enforce polling, guaranteed window clos
   assert.equal(managerSource.includes('clearTimeout(validationTimeout)'), true)
   assert.equal(managerSource.includes('FAILED_VALIDATION_COOLDOWN_MS'), true)
   assert.equal(managerSource.includes('validateViaLoginSession'), true)
+  assert.equal(managerSource.includes("providerType === 'minimax'"), true)
   assert.equal(managerSource.includes("app.focus({ steal: true })"), true)
+
+  const baseAdapterSource = fs.readFileSync(path.join(ROOT_DIR, 'src/main/oauth/adapters/base.ts'), 'utf8')
+  assert.equal(baseAdapterSource.includes(".replace(/-/g, '+').replace(/_/g, '/')"), true)
 })
 
 test('OAuth adapters avoid unsupported zstd Accept-Encoding and Kimi/Qwen/Mimo extraction configs include fallbacks', () => {

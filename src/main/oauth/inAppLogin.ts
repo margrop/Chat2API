@@ -470,7 +470,14 @@ export class InAppLoginManager extends EventEmitter {
         if (source.key === 'user_detail_agent' && value) {
           try {
             const parsed = JSON.parse(value)
-            const realUserID = parsed.realUserID || parsed.id
+            const realUserID =
+              parsed.realUserID ||
+              parsed.id ||
+              parsed.userId ||
+              parsed.uid ||
+              parsed.user?.id ||
+              parsed.userInfo?.realUserID ||
+              parsed.userInfo?.id
             if (realUserID) {
               this.emit('tokenFound', { key: 'realUserID', value: String(realUserID) })
             }
