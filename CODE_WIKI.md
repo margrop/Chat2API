@@ -254,7 +254,7 @@ npm run start:sandbox
 - **DeepSeek**：`deepseek-v4.1-flash`、`deepseek-v4-pro`、`deepseek-v4-flash`
 - **GLM (智谱清言)**：`GLM-5.4`、`GLM-5.3`、`GLM-5.2`、`GLM-5.1`
 - **Kimi**：`Kimi-K3.1-Pro`、`Kimi-K3.1-Pro-Highspeed`、`Kimi-K3`、`Kimi-K2.7-Code`、`Kimi-K2.6`
-- **MiniMax**：`MiniMax-M4`、`MiniMax-M3.1-Flash`、`MiniMax-M3`、`MiniMax-M2.7`
+- **MiniMax**：`DeepSeek-Flash`、`MiniMax-M4`、`MiniMax-M3.1-Flash`、`MiniMax-M3`、`MiniMax-M2.7`
 - **Mimo (小米)**：`MiMo-V2.6-Pro`、`MiMo-V2.6`、`MiMo-V2.5-Pro`、`MiMo-V2.5`、`MiMo-V2-Flash`
 - **Perplexity**：默认 Free 模式 `Auto`（适配器内置 Pro/Max 模型映射如 `GPT-6.2-Sol`、`Gemini-4-Neon`、`Claude-Sonnet-5.5`、`Claude-Opus-5.5`、`Kimi-K3`、`GLM-5.3`、`Grok-4.7`）
 - **Qwen (国内版)**：`Qwen4-Max`、`Qwen4-35B-A3B`、`Qwen3.8-Omni-Flash`、`Qwen3.7-Max`、`Qwen3.6`、`Qwen3.5-Flash`、`Qwen3-Max`、`Qwen3-Max-Thinking-Preview`、`Qwen3-Coder`

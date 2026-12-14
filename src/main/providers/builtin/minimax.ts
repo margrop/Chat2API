@@ -26,12 +26,14 @@ export const minimaxConfig: BuiltinProviderConfig = {
   enabled: true,
   description: 'MiniMax Agent - AI assistant with MCP multi-agent collaboration',
   supportedModels: [
+    'DeepSeek-Flash',
     'MiniMax-M4',
     'MiniMax-M3.1-Flash',
     'MiniMax-M3',
     'MiniMax-M2.7',
   ],
   modelMappings: {
+    'DeepSeek-Flash': 'DeepSeek-Flash',
     'MiniMax-M4': 'MiniMax-M4',
     'MiniMax-M3.1-Flash': 'MiniMax-M3.1-Flash',
     'MiniMax-M3': 'MiniMax-M3',

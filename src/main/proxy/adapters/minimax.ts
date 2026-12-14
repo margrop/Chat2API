@@ -494,7 +494,7 @@ export class MiniMaxAdapter {
     this.provider = provider
     this.account = account
     this.rawToken = account.credentials.token || ''
-    this.model = 'MiniMax-M4'
+    this.model = 'DeepSeek-Flash'
     this.created = unixTimestamp()
 
     // Check if realUserID is provided separately in credentials
@@ -932,7 +932,7 @@ export class MiniMaxAdapter {
   async chatCompletion(request: ChatCompletionRequest): Promise<{ response: AxiosResponse | null; stream: { session: ClientHttp2Session; stream: ClientHttp2Stream } | null; chatId: string }> {
     console.log('[MiniMax] chatCompletion called with model:', request.model, 'stream:', request.stream)
     
-    this.model = request.model || 'MiniMax-M4'
+    this.model = request.model || 'DeepSeek-Flash'
     this.created = unixTimestamp()
     
     let deviceInfo: DeviceInfo | undefined
