@@ -191,8 +191,9 @@ test('GLM, Kimi, and MiniMax built-in default models match current web providers
   assert.equal(kimiConfig.modelMappings?.['Kimi-K2.6'], 'kimi-k2.6')
   assert.equal(kimiConfig.modelMappings?.['Kimi-K2.5'], undefined)
 
-  assert.deepEqual(minimaxConfig.supportedModels, ['MiniMax-M4', 'MiniMax-M3.1-Flash', 'MiniMax-M3', 'MiniMax-M2.7'])
+  assert.deepEqual(minimaxConfig.supportedModels, ['DeepSeek-Flash', 'MiniMax-M4', 'MiniMax-M3.1-Flash', 'MiniMax-M3', 'MiniMax-M2.7'])
   assert.deepEqual(minimaxConfig.modelMappings, {
+    'DeepSeek-Flash': 'DeepSeek-Flash',
     'MiniMax-M4': 'MiniMax-M4',
     'MiniMax-M3.1-Flash': 'MiniMax-M3.1-Flash',
     'MiniMax-M3': 'MiniMax-M3',
@@ -203,8 +204,8 @@ test('GLM, Kimi, and MiniMax built-in default models match current web providers
     join(root, 'src/main/proxy/adapters/minimax.ts'),
     'utf8',
   )
-  assert.match(minimaxAdapterSource, /this\.model = 'MiniMax-M4'/)
-  assert.match(minimaxAdapterSource, /request\.model \|\| 'MiniMax-M4'/)
+  assert.match(minimaxAdapterSource, /this\.model = 'DeepSeek-Flash'/)
+  assert.match(minimaxAdapterSource, /request\.model \|\| 'DeepSeek-Flash'/)
   assert.doesNotMatch(minimaxAdapterSource, /MiniMax-M2\.5/)
 })
 
