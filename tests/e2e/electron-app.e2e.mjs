@@ -139,7 +139,7 @@ test('P1 Electron GUI E2E: launch app, verify preload bridge, 16 providers, 8 ch
 
     const tabs = window.locator('[role="tablist"] [role="tab"]')
     const tabCount = await tabs.count()
-    assert.equal(tabCount, 6, `Expected 6 settings tabs (including Auto Check-in), got ${tabCount}`)
+    assert.equal(tabCount, 7, `Expected 7 settings tabs (including Auto Check-in and Health Monitor), got ${tabCount}`)
 
     // Click the 6th tab (CheckinSettings)
     await tabs.nth(5).click()
@@ -174,6 +174,16 @@ test('P1 Electron GUI E2E: launch app, verify preload bridge, 16 providers, 8 ch
       return await window.electronAPI.checkin.getStatus()
     })
     assert.equal(statusAfterRun.ticking, false, 'Check-in scheduler should not be stuck ticking after run')
+
+    // 3b. Click the 7th tab (HealthCheckSettings) and verify IPC healthCheck bridge + LAN /api/health endpoint display
+    await tabs.nth(6).click()
+    await window.waitForTimeout(300)
+    const healthCheckText = await window.locator('[role="tabpanel"][data-state="active"]').innerText()
+    assert.ok(healthCheckText.includes('/api/health'), 'Health Monitor tab should display /api/health endpoint')
+    const healthReport = await window.evaluate(async () => {
+      return await window.electronAPI.healthCheck.getReport()
+    })
+    assert.equal(typeof healthReport?.healthy, 'boolean', 'window.electronAPI.healthCheck.getReport() should return a valid report')
 
     // 4. Ensure zero uncaught renderer exceptions across the entire session
     assert.deepEqual(
