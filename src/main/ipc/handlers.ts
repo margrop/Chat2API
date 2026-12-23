@@ -1123,11 +1123,11 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     throw new Error('registerIpcHandlers requires an Electron runtime')
   }
   const { ipcMain, app, BrowserWindow: ElectronBrowserWindow } = electron
-  // Lazy require desktop-only modules so Web/Docker builds never execute them
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { TrayManager } = require('../tray/TrayManager') as typeof import('../tray/TrayManager')
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { UpdaterManager } = require('../updater') as typeof import('../updater')
+  // Dynamic import desktop-only modules so Rollup bundles them for Electron while Web builds never execute them
+  const [{ TrayManager }, { UpdaterManager }] = await Promise.all([
+    import('../tray/TrayManager'),
+    import('../updater/UpdaterManager'),
+  ])
 
   const updaterManager = UpdaterManager.getInstance()
   if (mainWindow) {
