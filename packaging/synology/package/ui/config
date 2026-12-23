@@ -1,0 +1,14 @@
+{
+    ".url": {
+        "com.margrop.chat2api": {
+            "type": "url",
+            "allUsers": true,
+            "title": "Chat2API",
+            "desc": "Chat2API",
+            "icon": "images/icon_{0}.png",
+            "protocol": "http",
+            "port": "8080",
+            "url": "/"
+        }
+    }
+}

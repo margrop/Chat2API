@@ -140,6 +140,19 @@ docker run -d \
 | `CHAT2API_ENCRYPTION_KEY` | *(空)* | 可选 AES-256-GCM 密钥，用于加密持久化 `/data/data.json` |
 | `CHAT2API_PROXY_AUTO_START` | `true` | 容器启动时自动开启 `/v1` 代理服务 |
 
+### NAS 套件（群晖 / 飞牛OS / 威联通）与 npm CLI
+
+每次 GitHub Release 均会同步产出基于同一份代码的多平台安装包：
+
+- **npm 命令行版**（`@margrop/chat2api`）：
+  ```bash
+  npm install -g @margrop/chat2api
+  chat2api --port 8080 --host 0.0.0.0 --password "your-strong-password"
+  ```
+- **群晖 DSM 7.2+（`.spk`）**：下载 `Chat2API-Synology-<版本>-<x86_64|arm64>.spk`（内置对应架构离线 Docker 镜像，需先安装 Container Manager），在套件中心手动安装。
+- **飞牛OS（`.fpk`）**：下载 `Chat2API-FnOS-<版本>-<x86|arm>.fpk`（需在飞牛应用中心安装 Node.js v24），在应用中心手动安装。
+- **威联通（`.qpkg`）**：下载 `Chat2API-QNAP-<版本>-<x86_64|arm64>.qpkg`（内置对应架构离线 Docker 镜像，需先安装 Container Station），在 App Center 手动安装。
+
 ## 📖 使用方法
 
 ### 步骤 1：启动应用

@@ -36,7 +36,12 @@
     "test:e2e": "node scripts/run-tests.js e2e",
     "test:e2e:http": "node scripts/run-tests.js e2e:http",
     "test:e2e:web": "node scripts/run-tests.js e2e:web",
-    "test:e2e:electron": "node scripts/run-tests.js e2e:electron"
+    "test:e2e:electron": "node scripts/run-tests.js e2e:electron",
+    "package:bundle": "node scripts/package/build.mjs bundle",
+    "package:npm": "node scripts/package/build.mjs npm",
+    "package:fnos": "node scripts/package/build.mjs fnos",
+    "package:synology": "node scripts/package/build.mjs synology",
+    "package:qnap": "node scripts/package/build.mjs qnap"
   },
   "dependencies": {
     "@koa/router": "^15.3.0",

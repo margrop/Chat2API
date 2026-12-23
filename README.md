@@ -140,6 +140,19 @@ docker run -d \
 | `CHAT2API_ENCRYPTION_KEY` | *(empty)* | Optional AES-256-GCM key to encrypt `/data/data.json` at rest |
 | `CHAT2API_PROXY_AUTO_START` | `true` | Automatically start the `/v1` proxy service on container startup |
 
+### NAS Packages (Synology / fnOS / QNAP) & npm CLI
+
+Every GitHub Release also publishes ready-to-install packages built from the same codebase:
+
+- **npm CLI** (`@margrop/chat2api`):
+  ```bash
+  npm install -g @margrop/chat2api
+  chat2api --port 8080 --host 0.0.0.0 --password "your-strong-password"
+  ```
+- **Synology DSM 7.2+ (`.spk`)**: Download `Chat2API-Synology-<version>-<x86_64|arm64>.spk` (preloaded offline Docker image, requires Container Manager) and install via Package Center -> Manual Install.
+- **fnOS (`.fpk`)**: Download `Chat2API-FnOS-<version>-<x86|arm>.fpk` (requires Node.js v24 from fnOS App Center) and install via App Center -> Manual Install.
+- **QNAP (`.qpkg`)**: Download `Chat2API-QNAP-<version>-<x86_64|arm64>.qpkg` (preloaded offline Docker image, requires Container Station) and install via App Center -> Install Manually.
+
 ## 📖 Usage
 
 ### Step 1: Launch the App

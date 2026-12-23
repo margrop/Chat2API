@@ -5,15 +5,21 @@ on:
     tags:
       - 'v*.*.*'
       - 'v*.*.*-*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   release:
+    name: Desktop (${{ matrix.os }} / ${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
       actions: write
 
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: macos-latest
@@ -46,29 +52,29 @@ jobs:
         run: npm run build
 
       - name: Build and Publish (macOS)
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-latest' && startsWith(github.ref, 'refs/tags/v')
         run: npx electron-builder --mac --${{ matrix.arch }} --publish=always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
 
       - name: Build and Publish (Windows)
-        if: matrix.os == 'windows-latest'
+        if: matrix.os == 'windows-latest' && startsWith(github.ref, 'refs/tags/v')
         run: npx electron-builder --win --${{ matrix.arch }} --publish=always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
 
       - name: Build and Publish (Linux)
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && startsWith(github.ref, 'refs/tags/v')
         run: npx electron-builder --linux --${{ matrix.arch }} --publish=always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
 
   docker:
-    name: Build & Publish Docker Web Image
-    runs-on: ubuntu-latest
+    name: Docker Web Image (amd64 & arm64)
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
@@ -84,6 +90,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -106,8 +113,381 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  npm:
+    name: npm Package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Resolve version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "PACKAGE_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          fi
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Build bundle and npm package
+        run: |
+          node scripts/package/build.mjs bundle
+          node scripts/package/build.mjs npm
+
+      - name: Smoke test npm package
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$(mktemp -d)"
+          data="$(mktemp -d)"
+          npm install -g --prefix "$prefix" ./dist/margrop-chat2api-*.tgz
+          "$prefix/bin/chat2api" --port 39480 --host 127.0.0.1 --data-dir "$data" > "$data/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:39480/health; then exit 0; fi
+            sleep 1
+          done
+          cat "$data/server.log"
+          exit 1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-npm
+          path: dist/margrop-chat2api-*.tgz
+          if-no-files-found: error
+
+  # 独立 Job：使用 npm Trusted Publishing（OIDC），需在 npmjs.com 包设置中登记本仓库 release.yml；
+  # 若尚未配置 Trusted Publishing，失败不影响 GitHub Release 上传
+  npm-publish:
+    name: Publish to npm
+    needs: npm
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-npm
+          path: dist
+
+      - name: Publish
+        shell: bash
+        run: |
+          npm --version
+          tag=latest
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then tag=next; fi
+          npm publish ./dist/margrop-chat2api-*.tgz --access public --provenance --tag "$tag"
+
+  fnos:
+    name: fnOS FPK (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+            os: ubuntu-24.04
+            fnpack: fnpack-1.3.4-linux-amd64
+            sha256: f1c8579c161b4dea79cbe193343a32a52b238a77312c73ade7672880408a0269
+          - arch: arm
+            os: ubuntu-24.04-arm
+            fnpack: fnpack-1.3.4-linux-arm
+            sha256: 443a8020576e415f753f1e9ef672ab168b00c9de8530f50d25fd8707797190ce
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Resolve version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "PACKAGE_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install fnpack
+        run: |
+          curl -fsSL -o /usr/local/bin/fnpack "https://static2.fnnas.com/fnpack/${{ matrix.fnpack }}"
+          echo "${{ matrix.sha256 }}  /usr/local/bin/fnpack" | sha256sum -c -
+          chmod +x /usr/local/bin/fnpack
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Prepare fnOS signing cert
+        shell: bash
+        env:
+          FNOS_SIGN_KEY_BASE64: ${{ secrets.FNOS_SIGN_KEY_BASE64 }}
+          FNOS_SIGN_CERT_BASE64: ${{ secrets.FNOS_SIGN_CERT_BASE64 }}
+        run: |
+          if [ -n "$FNOS_SIGN_KEY_BASE64" ] && [ -n "$FNOS_SIGN_CERT_BASE64" ]; then
+            printf '%s' "$FNOS_SIGN_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/fnos-developer.key"
+            printf '%s' "$FNOS_SIGN_CERT_BASE64" | base64 -d > "$RUNNER_TEMP/fnos-developer.crt"
+            chmod 600 "$RUNNER_TEMP/fnos-developer.key"
+            echo "FNOS_SIGN_KEY=$RUNNER_TEMP/fnos-developer.key" >> "$GITHUB_ENV"
+            echo "FNOS_SIGN_CERT=$RUNNER_TEMP/fnos-developer.crt" >> "$GITHUB_ENV"
+            echo "FNOS_SIGNED=true" >> "$GITHUB_ENV"
+          elif [ -n "$FNOS_SIGN_KEY_BASE64" ] || [ -n "$FNOS_SIGN_CERT_BASE64" ]; then
+            echo "::error::FNOS_SIGN_KEY_BASE64 与 FNOS_SIGN_CERT_BASE64 必须同时配置"
+            exit 1
+          else
+            echo "::warning::未配置飞牛开发者签名证书，生成未签名 fpk"
+            echo "FNOS_SIGNED=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build fpk
+        shell: bash
+        run: |
+          node scripts/package/build.mjs bundle
+          if [ "${FNOS_SIGNED:-false}" = "true" ]; then
+            node scripts/package/build.mjs fnos --arch ${{ matrix.arch }}
+          else
+            node scripts/package/build.mjs fnos --arch ${{ matrix.arch }} --nosign
+          fi
+
+      - name: Verify fpk signature
+        if: env.FNOS_SIGNED == 'true'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          fpks=(dist/Chat2API-FnOS-*.fpk)
+          if [ "${#fpks[@]}" -eq 0 ]; then
+            echo "::error::未找到生成的 fpk 安装包"
+            exit 1
+          fi
+          for fpk in "${fpks[@]}"; do
+            entries="$(tar -tzf "$fpk")"
+            grep -qx 'META-INF/signature.json' <<< "$entries" || { echo "::error::$fpk 缺少 META-INF/signature.json"; exit 1; }
+            grep -qx 'META-INF/developer.crt' <<< "$entries" || { echo "::error::$fpk 缺少 META-INF/developer.crt"; exit 1; }
+            echo "已验证签名文件：$fpk"
+          done
+
+      - name: Clean up signing key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/fnos-developer.key" "$RUNNER_TEMP/fnos-developer.crt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-fnos-${{ matrix.arch }}
+          path: dist/Chat2API-FnOS-*.fpk
+          if-no-files-found: error
+
+  synology:
+    name: Synology SPK (${{ matrix.arch }})
+    needs: [docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            docker_arch: amd64
+          - arch: arm64
+            docker_arch: arm64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Resolve version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "PACKAGE_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Export Docker image
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! command -v skopeo >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y skopeo
+          fi
+          repo_lc="${GITHUB_REPOSITORY,,}"
+          image="ghcr.io/${repo_lc}:${PACKAGE_VERSION}"
+          platform=(--override-os linux --override-arch "${{ matrix.docker_arch }}")
+          creds=(--creds "${GITHUB_ACTOR}:${GH_TOKEN}")
+          for attempt in $(seq 1 20); do
+            if skopeo inspect "${platform[@]}" "${creds[@]}" "docker://${image}" > /dev/null 2>&1; then
+              break
+            fi
+            if [ "$attempt" = 20 ]; then
+              echo "等待镜像 ${image} 超时" >&2
+              exit 1
+            fi
+            sleep 15
+          done
+          skopeo copy "${platform[@]}" --src-creds "${GITHUB_ACTOR}:${GH_TOKEN}" "docker://${image}" "docker-archive:${RUNNER_TEMP}/image.tar:${image}"
+          gzip "${RUNNER_TEMP}/image.tar"
+          echo "IMAGE_ARGS=--arch ${{ matrix.arch }} --image ${RUNNER_TEMP}/image.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Build SPK
+        run: node scripts/package/build.mjs synology $IMAGE_ARGS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-synology-${{ matrix.arch }}
+          path: dist/Chat2API-Synology-*.spk
+          if-no-files-found: error
+
+  qnap:
+    name: QNAP QPKG (${{ matrix.arch }})
+    needs: [docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            docker_arch: amd64
+          - arch: arm64
+            docker_arch: arm64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Resolve version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "PACKAGE_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install QDK
+        shell: bash
+        run: |
+          curl -fsSL -o /tmp/qdk.deb "https://github.com/qnap-dev/QDK/releases/download/v2.5.3/qdk_2.5.3_amd64.deb"
+          echo "17b3841b7d4590a4ee025844ba583304b5e3c497d9fa8934d5175131d3908022  /tmp/qdk.deb" | sha256sum -c -
+          sudo apt-get install -y /tmp/qdk.deb
+          export PATH="$PATH:/usr/share/QDK/bin"
+          qbuild --version || true
+
+      - name: Export Docker image
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! command -v skopeo >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y skopeo
+          fi
+          repo_lc="${GITHUB_REPOSITORY,,}"
+          image="ghcr.io/${repo_lc}:${PACKAGE_VERSION}"
+          platform=(--override-os linux --override-arch "${{ matrix.docker_arch }}")
+          creds=(--creds "${GITHUB_ACTOR}:${GH_TOKEN}")
+          for attempt in $(seq 1 20); do
+            if skopeo inspect "${platform[@]}" "${creds[@]}" "docker://${image}" > /dev/null 2>&1; then
+              break
+            fi
+            if [ "$attempt" = 20 ]; then
+              echo "等待镜像 ${image} 超时" >&2
+              exit 1
+            fi
+            sleep 15
+          done
+          skopeo copy "${platform[@]}" --src-creds "${GITHUB_ACTOR}:${GH_TOKEN}" "docker://${image}" "docker-archive:${RUNNER_TEMP}/image.tar:${image}"
+          gzip "${RUNNER_TEMP}/image.tar"
+          echo "IMAGE_ARGS=--arch ${{ matrix.arch }} --image ${RUNNER_TEMP}/image.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Build QPKG
+        run: |
+          export PATH="$PATH:/usr/share/QDK/bin"
+          node scripts/package/build.mjs qnap $IMAGE_ARGS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-qnap-${{ matrix.arch }}
+          path: dist/Chat2API-QNAP-*.qpkg
+          if-no-files-found: error
+
+  upload-packages:
+    name: Upload Multi-Platform Packages to Release
+    needs: [npm, fnos, synology, qnap]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          pattern: package-*
+          merge-multiple: true
+
+      - name: Generate checksums
+        run: |
+          cd assets
+          sha256sum * > SHA256SUMS-packages.txt
+          cat SHA256SUMS-packages.txt
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # 保持 Draft 状态以兼容 electron-builder 默认 draft 发布模式
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "" --draft
+          for file in assets/*; do
+            [ -f "$file" ] || continue
+            for attempt in 1 2 3; do
+              if gh release upload "$GITHUB_REF_NAME" "$file" --clobber --repo "$GITHUB_REPOSITORY"; then
+                break
+              fi
+              if [ "$attempt" = 3 ]; then
+                echo "上传失败：$file" >&2
+                exit 1
+              fi
+              echo "::warning::上传 $file 失败（第 ${attempt} 次），5 秒后重试"
+              sleep 5
+            done
+          done

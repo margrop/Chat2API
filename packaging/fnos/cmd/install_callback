@@ -1,0 +1,20 @@
+#!/bin/bash
+# 安装后置：若安装向导设置了 Web 管理密码，写入数据目录并限制权限为 600。
+set -uo pipefail
+
+APP_NAME="${TRIM_APPNAME:-com.margrop.chat2api}"
+APP_DIR="${TRIM_APPDEST:-/var/apps/${APP_NAME}}"
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    DATA_DIR="${TRIM_PKGVAR}"
+else
+    APP_VOL="$(printf '%s' "$(readlink -f "${APP_DIR}")" | awk -F/ 'NF>2 && $2 ~ /^vol/ {print "/"$2; exit}')"
+    DATA_DIR="${APP_VOL:+${APP_VOL}/@appdata/${APP_NAME}}"
+    DATA_DIR="${DATA_DIR:-${APP_DIR}/var}"
+fi
+
+mkdir -p "${DATA_DIR}"
+if [ -n "${wizard_web_password:-}" ]; then
+    printf '%s' "${wizard_web_password}" > "${DATA_DIR}/.web-password"
+    chmod 600 "${DATA_DIR}/.web-password"
+fi
+exit 0

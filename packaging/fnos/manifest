@@ -1,0 +1,15 @@
+appname               = com.margrop.chat2api
+version               = 0.0.0
+display_name          = Chat2API
+desc                  = Chat2API：将 DeepSeek、GLM、Kimi、MiniMax、Qwen 等网页 AI 转化为 OpenAI 兼容 API 代理，自带 Web 管理面板（端口 8080）
+platform              = x86
+source                = thirdparty
+maintainer            = margrop
+maintainer_url        = https://github.com/margrop/Chat2API
+distributor           = margrop
+distributor_url       = https://github.com/margrop/Chat2API
+desktop_uidir         = ui
+desktop_applaunchname = com.margrop.chat2api.app
+service_port          = 8080
+ctl_stop              = true
+install_dep_apps      = nodejs_v24
