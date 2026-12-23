@@ -4,9 +4,10 @@
  * Uses Electron's safeStorage API for sensitive data encryption
  */
 
-import { app, safeStorage, BrowserWindow } from 'electron'
-import { homedir } from 'os'
+import type { BrowserWindow } from 'electron'
 import { join } from 'path'
+import { getAppDataDir, getElectronModule, isWebRuntime } from '../runtime/env'
+import { FileStore } from './fileStore'
 import {
   StoreSchema,
   AppConfig,
@@ -90,10 +91,14 @@ class StoreManager {
       return
     }
 
-    // Dynamically import electron-store (ESM module)
+    // Use pure-Node FileStore in Web/Docker mode; keep electron-store in Electron/tests
     if (!Store) {
-      const module = await import('electron-store')
-      Store = module.default
+      if (isWebRuntime()) {
+        Store = FileStore
+      } else {
+        const module = await import('electron-store')
+        Store = module.default
+      }
     }
 
     const storagePath = this.getStoragePath()
@@ -166,7 +171,7 @@ class StoreManager {
    * Storage path: ~/.chat2api/
    */
   private getStoragePath(): string {
-    return join(homedir(), '.chat2api')
+    return getAppDataDir()
   }
 
   /**
@@ -176,8 +181,13 @@ class StoreManager {
    * so it must be stable across app restarts
    */
   private getEncryptionKey(): string | undefined {
+    if (isWebRuntime()) {
+      const envKey = process.env.CHAT2API_ENCRYPTION_KEY?.trim()
+      return envKey || undefined
+    }
     try {
-      if (safeStorage.isEncryptionAvailable()) {
+      const electron = getElectronModule()
+      if (electron?.safeStorage?.isEncryptionAvailable()) {
         // Use a fixed key - electron-store will use this to encrypt/decrypt data
         // The key itself is not stored in the data file, only used for encryption
         return 'chat2api-fixed-encryption-key-v1'
@@ -411,8 +421,9 @@ class StoreManager {
    */
   encryptData(data: string): string {
     try {
-      if (safeStorage.isEncryptionAvailable()) {
-        const encrypted = Buffer.from(safeStorage.encryptString(data))
+      const electron = getElectronModule()
+      if (electron?.safeStorage?.isEncryptionAvailable()) {
+        const encrypted = Buffer.from(electron.safeStorage.encryptString(data))
         return encrypted.toString('base64')
       }
     } catch (error) {
@@ -428,9 +439,10 @@ class StoreManager {
    */
   decryptData(encryptedData: string): string {
     try {
-      if (safeStorage.isEncryptionAvailable()) {
+      const electron = getElectronModule()
+      if (electron?.safeStorage?.isEncryptionAvailable()) {
         const buffer = Buffer.from(encryptedData, 'base64')
-        return safeStorage.decryptString(buffer)
+        return electron.safeStorage.decryptString(buffer)
       }
     } catch (error) {
       console.error('Failed to decrypt data:', error)

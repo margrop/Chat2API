@@ -1,0 +1,467 @@
+/**
+ * Chat2API Standalone Web / Docker Server
+ * Shares the exact same core backend (proxy, store, providers, accounts, checkin, health, IPC handlers)
+ * and built renderer SPA (out/renderer) as the Electron desktop app.
+ */
+
+// Polyfill Array.prototype.toReversed for Node 18 compatibility (@koa/router v15 uses it)
+if (!(Array.prototype as any).toReversed) {
+  Object.defineProperty(Array.prototype, 'toReversed', {
+    value: function <T>(this: T[]): T[] {
+      return [...this].reverse()
+    },
+    configurable: true,
+    writable: true,
+  })
+}
+
+// Mark runtime as web before loading core modules
+process.env.CHAT2API_RUNTIME = 'web'
+
+import crypto from 'crypto'
+import fs from 'fs'
+import http, { type IncomingMessage, type ServerResponse } from 'http'
+import path from 'path'
+import mime from 'mime-types'
+import pkg from '../../package.json'
+import { createWebRpcTransport, type WebRpcServerTransport } from '../main/ipc/bus'
+import { registerCoreHandlers } from '../main/ipc/handlers'
+import { proxyServer } from '../main/proxy/server'
+import { storeManager } from '../main/store/store'
+import { checkinManager } from '../main/checkin'
+import { accountHealthManager } from '../main/health/AccountHealthManager'
+
+const SESSION_COOKIE_NAME = 'chat2api_web_session'
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
+const MAX_RPC_BODY_BYTES = 10 * 1024 * 1024 // 10 MB
+
+export interface WebServerOptions {
+  port?: number
+  host?: string
+  staticDir?: string
+  webPassword?: string
+  autoStartProxy?: boolean
+  startBackgroundSchedulers?: boolean
+}
+
+export interface RunningWebServer {
+  server: http.Server
+  port: number
+  host: string
+  transport: WebRpcServerTransport
+  close: () => Promise<void>
+}
+
+function timingSafeEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8')
+  const bufB = Buffer.from(b, 'utf8')
+  if (bufA.length !== bufB.length) return false
+  return crypto.timingSafeEqual(bufA, bufB)
+}
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const result: Record<string, string> = {}
+  if (!header) return result
+  for (const pair of header.split(';')) {
+    const idx = pair.indexOf('=')
+    if (idx === -1) continue
+    const key = pair.slice(0, idx).trim()
+    const val = pair.slice(idx + 1).trim()
+    if (key) {
+      result[key] = decodeURIComponent(val)
+    }
+  }
+  return result
+}
+
+function createSessionToken(secret: string, expiresAt: number): string {
+  const payload = `${expiresAt}.${crypto.randomBytes(16).toString('hex')}`
+  const sig = crypto.createHmac('sha256', secret).update(payload).digest('hex')
+  return `${payload}.${sig}`
+}
+
+function verifySessionToken(token: string | undefined, secret: string): boolean {
+  if (!token) return false
+  const parts = token.split('.')
+  if (parts.length !== 3) return false
+  const [expStr, nonce, sig] = parts
+  const expiresAt = Number(expStr)
+  if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) {
+    return false
+  }
+  const expectedSig = crypto.createHmac('sha256', secret).update(`${expStr}.${nonce}`).digest('hex')
+  return timingSafeEquals(sig, expectedSig)
+}
+
+function readJsonBody(req: IncomingMessage, maxBytes = MAX_RPC_BODY_BYTES): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let total = 0
+    req.on('data', (chunk: Buffer) => {
+      total += chunk.length
+      if (total > maxBytes) {
+        reject(new Error('Request body too large'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8').trim()
+      if (!raw) {
+        resolve({})
+        return
+      }
+      try {
+        resolve(JSON.parse(raw))
+      } catch {
+        reject(new Error('Invalid JSON body'))
+      }
+    })
+    req.on('error', reject)
+  })
+}
+
+function sendJson(res: ServerResponse, status: number, payload: unknown, extraHeaders: Record<string, string | string[]> = {}): void {
+  const body = JSON.stringify(payload)
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...extraHeaders,
+  })
+  res.end(body)
+}
+
+function resolveStaticDir(explicitDir?: string): string {
+  const candidates = [
+    explicitDir,
+    process.env.CHAT2API_STATIC_DIR,
+    path.resolve(process.cwd(), 'out/renderer'),
+    path.resolve(__dirname, '../renderer'),
+    path.resolve(__dirname, '../../out/renderer'),
+  ].filter((v): v is string => Boolean(v && v.trim()))
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(path.join(candidate, 'index.html'))) {
+      return candidate
+    }
+  }
+  return candidates[0] || path.resolve(process.cwd(), 'out/renderer')
+}
+
+function isProxyApiPath(pathname: string): boolean {
+  return (
+    pathname.startsWith('/v1/') ||
+    pathname === '/v1' ||
+    pathname.startsWith('/v0/management') ||
+    pathname === '/health' ||
+    pathname === '/api/health' ||
+    pathname === '/stats'
+  )
+}
+
+function isWebApiPath(pathname: string): boolean {
+  return pathname.startsWith('/api/web/')
+}
+
+function serveStaticFile(staticDir: string, pathname: string, res: ServerResponse): boolean {
+  const resolvedRoot = path.resolve(staticDir)
+  const cleanPath = decodeURIComponent(pathname.split('?')[0])
+  const relPath = cleanPath === '/' ? 'index.html' : cleanPath.replace(/^\/+/, '')
+  let targetPath = path.resolve(resolvedRoot, relPath)
+
+  // Prevent directory traversal outside staticDir
+  if (!targetPath.startsWith(resolvedRoot + path.sep) && targetPath !== resolvedRoot) {
+    return false
+  }
+
+  if (!fs.existsSync(targetPath) || fs.statSync(targetPath).isDirectory()) {
+    // SPA fallback for client routes without file extensions
+    if (!path.extname(relPath)) {
+      targetPath = path.join(resolvedRoot, 'index.html')
+      if (!fs.existsSync(targetPath)) {
+        return false
+      }
+    } else {
+      return false
+    }
+  }
+
+  const contentType = mime.lookup(targetPath) || 'application/octet-stream'
+  const isHtml = targetPath.endsWith('.html')
+  res.writeHead(200, {
+    'Content-Type': typeof contentType === 'string' && contentType.startsWith('text/')
+      ? `${contentType}; charset=utf-8`
+      : contentType,
+    'Cache-Control': isHtml ? 'no-cache' : 'public, max-age=31536000, immutable',
+  })
+  fs.createReadStream(targetPath).pipe(res)
+  return true
+}
+
+export async function startWebServer(options: WebServerOptions = {}): Promise<RunningWebServer> {
+  const envPort = Number(process.env.CHAT2API_PORT || process.env.PORT || 8080)
+  const port = options.port ?? (Number.isFinite(envPort) && envPort >= 0 ? envPort : 8080)
+  const host = options.host || process.env.CHAT2API_HOST || process.env.HOST || '0.0.0.0'
+  const staticDir = resolveStaticDir(options.staticDir)
+  const webPassword = (options.webPassword ?? process.env.CHAT2API_WEB_PASSWORD ?? '').trim()
+  const autoStartProxy =
+    options.autoStartProxy ??
+    (process.env.CHAT2API_PROXY_AUTO_START !== 'false' && process.env.CHAT2API_PROXY_AUTO_START !== '0')
+  const startBackgroundSchedulers = options.startBackgroundSchedulers ?? true
+
+  // Ephemeral or deterministic signing key for Web UI session cookies
+  const sessionSigningSecret = crypto
+    .createHash('sha256')
+    .update(`${webPassword}:${process.env.CHAT2API_SESSION_SECRET || crypto.randomBytes(32).toString('hex')}`)
+    .digest('hex')
+
+  // Configure ProxyServer in single-port Web-hosted mode before core handler init
+  proxyServer.enableWebHostedMode(port, host)
+
+  const transport = createWebRpcTransport(pkg.version || '1.5.3')
+  await registerCoreHandlers(transport, {
+    autoStartProxy,
+    defaultProxyPort: port,
+    defaultProxyHost: host,
+  })
+
+  if (startBackgroundSchedulers) {
+    checkinManager.start()
+    accountHealthManager.start()
+  }
+
+  const proxyHandler = proxyServer.getRequestCallback()
+  const sseClients = new Set<ServerResponse>()
+
+  const unsubscribeBroadcast = transport.subscribe((channel, args) => {
+    if (sseClients.size === 0) return
+    const frame = `data: ${JSON.stringify({ channel, args })}\n\n`
+    for (const client of sseClients) {
+      try {
+        client.write(frame)
+      } catch {
+        sseClients.delete(client)
+      }
+    }
+  })
+
+  const heartbeatTimer = setInterval(() => {
+    for (const client of sseClients) {
+      try {
+        client.write(': keepalive\n\n')
+      } catch {
+        sseClients.delete(client)
+      }
+    }
+  }, 25000)
+  if (typeof heartbeatTimer.unref === 'function') {
+    heartbeatTimer.unref()
+  }
+
+  const isRequestAuthenticated = (req: IncomingMessage): boolean => {
+    if (!webPassword) return true
+
+    const authHeader = req.headers.authorization || ''
+    if (authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice(7).trim()
+      if (timingSafeEquals(token, webPassword)) {
+        return true
+      }
+    }
+
+    const cookies = parseCookies(req.headers.cookie)
+    return verifySessionToken(cookies[SESSION_COOKIE_NAME], sessionSigningSecret)
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const rawUrl = req.url || '/'
+    let pathname = '/'
+    try {
+      pathname = new URL(rawUrl, `http://${req.headers.host || 'localhost'}`).pathname
+    } catch {
+      pathname = rawUrl.split('?')[0] || '/'
+    }
+
+    // 1. Web UI Auth, RPC & SSE endpoints (/api/web/*)
+    if (isWebApiPath(pathname)) {
+      if (req.method === 'GET' && pathname === '/api/web/auth/status') {
+        sendJson(res, 200, {
+          authRequired: Boolean(webPassword),
+          authenticated: isRequestAuthenticated(req),
+          version: pkg.version || '1.5.3',
+        })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/api/web/auth/login') {
+        try {
+          const body = await readJsonBody(req, 16 * 1024)
+          const provided = typeof body?.password === 'string' ? body.password : ''
+          if (!webPassword) {
+            sendJson(res, 200, { ok: true, authRequired: false })
+            return
+          }
+          if (!provided || !timingSafeEquals(provided, webPassword)) {
+            sendJson(res, 401, { ok: false, error: 'Invalid password' })
+            return
+          }
+          const expiresAt = Date.now() + SESSION_TTL_MS
+          const token = createSessionToken(sessionSigningSecret, expiresAt)
+          const cookie = `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
+          sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookie })
+        } catch (error) {
+          sendJson(res, 400, {
+            ok: false,
+            error: error instanceof Error ? error.message : 'Invalid request',
+          })
+        }
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/api/web/auth/logout') {
+        const clearCookie = `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+        sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie })
+        return
+      }
+
+      if (!isRequestAuthenticated(req)) {
+        sendJson(res, 401, { ok: false, error: 'Authentication required' })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/api/web/rpc') {
+        try {
+          const body = await readJsonBody(req)
+          const channel = typeof body?.channel === 'string' ? body.channel : ''
+          const args = Array.isArray(body?.args) ? body.args : []
+          if (!channel) {
+            sendJson(res, 400, { ok: false, error: 'Missing RPC channel' })
+            return
+          }
+          const result = await transport.invoke(channel, args)
+          sendJson(res, 200, { ok: true, result })
+        } catch (error) {
+          sendJson(res, 500, {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          })
+        }
+        return
+      }
+
+      if (req.method === 'GET' && pathname === '/api/web/events') {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        })
+        res.write(': connected\n\n')
+        sseClients.add(res)
+        req.on('close', () => {
+          sseClients.delete(res)
+        })
+        return
+      }
+
+      sendJson(res, 404, { ok: false, error: `Unknown web API endpoint: ${pathname}` })
+      return
+    }
+
+    // 2. Proxy, Health, Stats & Management API routes -> existing Koa ProxyServer
+    if (isProxyApiPath(pathname)) {
+      proxyHandler(req, res)
+      return
+    }
+
+    // 3. Static SPA assets (built from the shared src/renderer codebase)
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      if (serveStaticFile(staticDir, pathname, res)) {
+        return
+      }
+    }
+
+    // 4. Fallback to ProxyServer (e.g., GET / when staticDir is not built or JSON clients)
+    proxyHandler(req, res)
+  })
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(port, host, () => {
+      server.off('error', reject)
+      resolve()
+    })
+  })
+
+  const address = server.address()
+  const actualPort = typeof address === 'object' && address ? address.port : port
+
+  // Sync actual bound port (helpful when port=0 in tests)
+  if (actualPort !== port) {
+    proxyServer.enableWebHostedMode(actualPort, host)
+  }
+
+  const close = async (): Promise<void> => {
+    clearInterval(heartbeatTimer)
+    unsubscribeBroadcast()
+    for (const client of sseClients) {
+      try {
+        client.end()
+      } catch {
+        // ignore
+      }
+    }
+    sseClients.clear()
+
+    if (startBackgroundSchedulers) {
+      checkinManager.stop()
+      accountHealthManager.stop()
+    }
+    if (proxyServer.isRunning()) {
+      await proxyServer.stop().catch(() => {})
+    }
+    storeManager.flushPendingWrites()
+
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve())
+    })
+  }
+
+  return {
+    server,
+    port: actualPort,
+    host,
+    transport,
+    close,
+  }
+}
+
+export async function runCli(): Promise<void> {
+  process.on('uncaughtException', (error) => {
+    console.error('[WebServer] Uncaught Exception:', error)
+  })
+  process.on('unhandledRejection', (reason) => {
+    console.error('[WebServer] Unhandled Rejection:', reason)
+  })
+
+  const running = await startWebServer()
+  const hasPassword = Boolean(process.env.CHAT2API_WEB_PASSWORD?.trim())
+  console.log(`[Chat2API Web] Server listening on http://${running.host}:${running.port}`)
+  console.log(`[Chat2API Web] OpenAI API endpoint: http://${running.host}:${running.port}/v1`)
+  console.log(`[Chat2API Web] Health endpoint: http://${running.host}:${running.port}/api/health`)
+  if (!hasPassword) {
+    console.warn(
+      '[Chat2API Web] Warning: CHAT2API_WEB_PASSWORD is not set. Set CHAT2API_WEB_PASSWORD when exposing the Web UI outside localhost.'
+    )
+  }
+
+  const shutdown = async (signal: string) => {
+    console.log(`[Chat2API Web] Received ${signal}, shutting down gracefully...`)
+    await running.close()
+    process.exit(0)
+  }
+
+  process.once('SIGINT', () => void shutdown('SIGINT'))
+  process.once('SIGTERM', () => void shutdown('SIGTERM'))
+}

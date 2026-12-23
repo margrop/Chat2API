@@ -21,10 +21,12 @@
   },
   "include": [
     "vite.config.ts",
+    "vite.renderer.config.ts",
     "electron.vite.config.ts",
     "src/main/**/*.ts",
     "src/preload/**/*.ts",
     "src/shared/**/*.ts",
+    "src/web/**/*.ts",
     "src/types/**/*.d.ts",
     "src/main/types/**/*.d.ts"
   ]

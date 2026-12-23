@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck, Unit & E2E Tests
+    name: Typecheck, Unit, E2E & Docker Build
     runs-on: ubuntu-latest
 
     steps:
@@ -40,8 +40,17 @@ jobs:
       - name: Build Electron app
         run: npm run build
 
+      - name: Build Web server
+        run: npm run build:web:server
+
       - name: Run P0 HTTP Proxy & Management API E2E tests
         run: npm run test:e2e:http
 
+      - name: Run P0 Web / Docker Server E2E tests
+        run: npm run test:e2e:web
+
       - name: Run P1 Electron GUI E2E tests
         run: xvfb-run -a npm run test:e2e:electron
+
+      - name: Verify Docker image build
+        run: docker build -t chat2api:ci-test .

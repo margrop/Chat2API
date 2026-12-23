@@ -1,6 +1,8 @@
 import fs from 'fs'
 import path from 'path'
-import { app } from 'electron'
+import { getElectronModule } from '../runtime/env'
+
+const WASM_FILENAME = 'sha3_wasm_bg.7b9ca65ddd.wasm'
 
 export class DeepSeekHash {
   private wasmInstance: any
@@ -37,15 +39,15 @@ export class DeepSeekHash {
       if (asciiLength > 0) {
         text = text.slice(asciiLength)
       }
-      
+
       ptr = reallocate(ptr, strLength, asciiLength + text.length * 3, 1) >>> 0
-      
+
       const result = this.cachedTextEncoder.encodeInto(
         text,
         this.getCachedUint8Memory().subarray(ptr + asciiLength, ptr + asciiLength + text.length * 3)
       )
       asciiLength += result.written
-      
+
       ptr = reallocate(ptr, asciiLength + text.length * 3, asciiLength, 1) >>> 0
     }
 
@@ -96,11 +98,9 @@ export class DeepSeekHash {
       const status = dataView.getInt32(retptr + 0, true)
       const value = dataView.getFloat64(retptr + 8, true)
 
-      if (status === 0)
-        return undefined
+      if (status === 0) return undefined
 
       return value
-
     } finally {
       this.wasmInstance.__wbindgen_add_to_stack_pointer(16)
     }
@@ -115,15 +115,40 @@ export class DeepSeekHash {
   }
 }
 
+function resolveWasmPath(): string {
+  const electron = getElectronModule()
+  const candidates: string[] = []
+
+  if (electron?.app) {
+    if (electron.app.isPackaged && process.resourcesPath) {
+      candidates.push(path.join(process.resourcesPath, WASM_FILENAME))
+    }
+    if (typeof electron.app.getAppPath === 'function') {
+      candidates.push(path.join(electron.app.getAppPath(), WASM_FILENAME))
+    }
+  }
+
+  candidates.push(
+    path.join(process.cwd(), WASM_FILENAME),
+    path.join(__dirname, WASM_FILENAME),
+    path.join(__dirname, '..', WASM_FILENAME),
+    path.join(__dirname, '../..', WASM_FILENAME)
+  )
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate
+    }
+  }
+  return candidates[0]
+}
+
 let deepSeekHashInstance: DeepSeekHash | null = null
 
 export async function getDeepSeekHash(): Promise<DeepSeekHash> {
   if (!deepSeekHashInstance) {
     deepSeekHashInstance = new DeepSeekHash()
-    // Use different paths for development and production environments
-    const wasmPath = app.isPackaged
-      ? path.join(process.resourcesPath, 'sha3_wasm_bg.7b9ca65ddd.wasm')
-      : path.join(app.getAppPath(), 'sha3_wasm_bg.7b9ca65ddd.wasm')
+    const wasmPath = resolveWasmPath()
     console.log('[DeepSeekHash] WASM path:', wasmPath)
     console.log('[DeepSeekHash] File exists:', fs.existsSync(wasmPath))
     try {

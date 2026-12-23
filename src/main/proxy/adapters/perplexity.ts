@@ -1,4 +1,34 @@
-import { net } from 'electron'
+import https from 'https'
+import { getElectronModule } from '../../runtime/env'
+
+interface PerplexityHttpResponse {
+  statusCode?: number
+  on(event: 'data', listener: (chunk: Buffer) => void): this
+  on(event: 'end', listener: () => void): this
+  on(event: 'error', listener: (error: Error) => void): this
+}
+
+interface PerplexityHttpRequest {
+  setHeader(name: string, value: string): void
+  on(event: 'response', listener: (response: PerplexityHttpResponse) => void): this
+  on(event: 'error', listener: (error: Error) => void): this
+  write(chunk: string): void
+  end(): void
+}
+
+function createPerplexityRequest(options: { method: string; url: string }): PerplexityHttpRequest {
+  const electronNet = getElectronModule()?.net
+  if (electronNet && typeof electronNet.request === 'function') {
+    return electronNet.request(options) as unknown as PerplexityHttpRequest
+  }
+  const parsed = new URL(options.url)
+  return https.request({
+    method: options.method,
+    hostname: parsed.hostname,
+    port: parsed.port || 443,
+    path: `${parsed.pathname}${parsed.search}`,
+  }) as unknown as PerplexityHttpRequest
+}
 import { Readable } from 'stream'
 import { randomUUID } from 'crypto'
 import { Account, Provider } from '../../store/types'
@@ -357,7 +387,7 @@ export class PerplexityAdapter {
 
     // Use Electron's net API which uses Chromium's network stack
     // This bypasses Cloudflare's TLS fingerprint detection
-    const request_ = net.request({
+    const request_ = createPerplexityRequest({
       method: 'POST',
       url: QUERY_ENDPOINT,
     })
@@ -501,7 +531,7 @@ export class PerplexityAdapter {
       }
 
       return new Promise((resolve) => {
-        const request_ = net.request({
+        const request_ = createPerplexityRequest({
           method: 'DELETE',
           url: deleteUrl,
         })
@@ -570,7 +600,7 @@ export class PerplexityAdapter {
     }
 
     return new Promise((resolve) => {
-      const request_ = net.request({
+      const request_ = createPerplexityRequest({
         method: 'DELETE',
         url: deleteUrl,
       })

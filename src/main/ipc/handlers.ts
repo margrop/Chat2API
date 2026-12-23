@@ -1,7 +1,9 @@
-import { ipcMain, app, BrowserWindow } from 'electron'
+import type { BrowserWindow } from 'electron'
 import { openSafeExternalUrl } from '../utils/safeExternalUrl'
 import axios from 'axios'
 import { IpcChannels } from './channels'
+import type { IpcRuntimeTransport } from './bus'
+import { getElectronModule } from '../runtime/env'
 import { checkinManager } from '../checkin'
 import { accountHealthManager } from '../health/AccountHealthManager'
 import type { CheckinConfig, CheckinSchedulerStatus } from '../store/types'
@@ -15,10 +17,8 @@ import { oauthManager } from '../oauth/manager'
 import { proxyServer } from '../proxy/server'
 import { proxyStatusManager } from '../proxy/status'
 import { sessionManager } from '../proxy/sessionManager'
-import { TrayManager } from '../tray/TrayManager'
 import { ConfigManager } from '../store/config'
 import { generateManagementSecret } from '../proxy/middleware/managementAuth'
-import { UpdaterManager } from '../updater'
 import { DeepSeekAdapter } from '../proxy/adapters/deepseek'
 import { GLMAdapter } from '../proxy/adapters/glm'
 import { KimiAdapter } from '../proxy/adapters/kimi'
@@ -33,7 +33,6 @@ import type { SystemPrompt, SessionConfig, SessionRecord, ManagementApiConfig } 
 import type { ProviderType } from '../oauth/types'
 
 let proxyStartTime: number | null = null
-const updaterManager = UpdaterManager.getInstance()
 
 const clearChatsHandlers: Record<string, (provider: Provider, account: Account) => Promise<boolean>> = {
   kimi: async (provider, account) => new KimiAdapter(provider, account).deleteAllChats(),
@@ -47,42 +46,74 @@ const clearChatsHandlers: Record<string, (provider: Provider, account: Account) 
   mimo: async (provider, account) => new MimoAdapter(provider, account).deleteAllChats(),
 }
 
-export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Promise<void> {
+export interface RegisterCoreHandlersOptions {
+  mainWindow?: BrowserWindow | null
+  autoStartProxy?: boolean
+  defaultProxyPort?: number
+  defaultProxyHost?: string
+  updater?: {
+    checkForUpdates: () => Promise<void>
+    downloadUpdate: () => Promise<void>
+    quitAndInstall: () => void
+    getStatus: () => any
+  }
+}
+
+const IDLE_UPDATE_STATUS = {
+  checking: false,
+  available: false,
+  downloading: false,
+  downloaded: false,
+  error: null,
+  progress: null,
+  version: null,
+  releaseDate: null,
+  releaseNotes: null,
+}
+
+export async function registerCoreHandlers(
+  transport: IpcRuntimeTransport,
+  options: RegisterCoreHandlersOptions = {}
+): Promise<{
+  startProxyServer: (port?: number) => Promise<boolean>
+  stopProxyServer: () => Promise<boolean>
+}> {
+  const mainWindow = options.mainWindow ?? null
+
+  const registerHandle = (channel: string, fn: (...args: any[]) => any) => {
+    transport.handle(channel, fn)
+  }
+
   try {
     await storeManager.initialize()
   } catch (error) {
     console.error('[IPC] Failed to initialize storage:', error)
-    
-    // Notify renderer about the initialization error
-    mainWindow?.webContents.send(IpcChannels.STORE_INIT_ERROR, {
-      message: error instanceof Error ? error.message : 'Failed to initialize storage',
-    })
-    
-    // Still set mainWindow for potential recovery
+
+    const errMsg = error instanceof Error ? error.message : 'Failed to initialize storage'
+    transport.broadcast(IpcChannels.STORE_INIT_ERROR, { message: errMsg })
+    transport.onInitError?.(errMsg)
+
     storeManager.setMainWindow(mainWindow)
-    
+
     if (mainWindow) {
       oauthManager.setMainWindow(mainWindow)
     }
-    
-    // Register minimal IPC handlers for error recovery
-    registerErrorRecoveryHandlers(mainWindow)
-    return
+
+    registerErrorRecoveryHandlers(transport, mainWindow)
+    return {
+      startProxyServer: async () => false,
+      stopProxyServer: async () => false,
+    }
   }
-  
+
   storeManager.setMainWindow(mainWindow)
-  
+
   if (mainWindow) {
     oauthManager.setMainWindow(mainWindow)
-    updaterManager.initialize(mainWindow)
   }
 
   const broadcastProxyStatus = (status: ProxyStatus) => {
-    BrowserWindow.getAllWindows().forEach((win) => {
-      if (!win.isDestroyed()) {
-        win.webContents.send(IpcChannels.PROXY_STATUS_CHANGED, status)
-      }
-    })
+    transport.broadcast(IpcChannels.PROXY_STATUS_CHANGED, status)
   }
 
   const startProxyServer = async (port?: number): Promise<boolean> => {
@@ -93,8 +124,8 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
       }
 
       const currentConfig = storeManager.getConfig()
-      const proxyPort = port || currentConfig.proxyPort
-      const proxyHost = currentConfig.proxyHost || '127.0.0.1'
+      const proxyPort = port || options.defaultProxyPort || currentConfig.proxyPort
+      const proxyHost = options.defaultProxyHost || currentConfig.proxyHost || '127.0.0.1'
 
       const success = await proxyServer.start(proxyPort, proxyHost)
 
@@ -108,7 +139,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
           connections: 0,
         }
         broadcastProxyStatus(status)
-        TrayManager.getInstance().updateProxyStatus(true)
+        transport.onProxyStatusChanged?.(true)
       }
 
       return success
@@ -130,13 +161,13 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
         const status: ProxyStatus = {
           isRunning: false,
           port: proxyStatusManager.getPort(),
-          host: storeManager.getConfig().proxyHost || proxyStatusManager.getHost(),
+          host: options.defaultProxyHost || storeManager.getConfig().proxyHost || proxyStatusManager.getHost(),
           uptime: proxyStartTime ? Date.now() - proxyStartTime : 0,
           connections: 0,
         }
         proxyStartTime = null
         broadcastProxyStatus(status)
-        TrayManager.getInstance().updateProxyStatus(false)
+        transport.onProxyStatusChanged?.(false)
       }
 
       return success
@@ -146,31 +177,28 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   }
 
-  TrayManager.getInstance().setProxyToggleHandler(async (shouldStart) => {
-    return shouldStart ? startProxyServer() : stopProxyServer()
-  })
-
   // Check if auto-start proxy is needed
   const config = storeManager.getConfig()
-  if (config.autoStartProxy) {
+  const shouldAutoStart = options.autoStartProxy ?? config.autoStartProxy
+  if (shouldAutoStart) {
     console.log('[App] Auto-starting proxy service...')
-    const started = await startProxyServer(config.proxyPort)
+    const started = await startProxyServer(options.defaultProxyPort || config.proxyPort)
     if (started) {
-      console.log('[App] Proxy service auto-started successfully, port:', config.proxyPort)
+      console.log('[App] Proxy service auto-started successfully, port:', options.defaultProxyPort || config.proxyPort)
     } else {
       console.log('[App] Proxy service auto-start failed')
     }
   }
 
-  ipcMain.handle(IpcChannels.PROXY_START, async (_, port?: number): Promise<boolean> => {
+  registerHandle(IpcChannels.PROXY_START, async (port?: number): Promise<boolean> => {
     return startProxyServer(port)
   })
 
-  ipcMain.handle(IpcChannels.PROXY_STOP, async (): Promise<boolean> => {
+  registerHandle(IpcChannels.PROXY_STOP, async (): Promise<boolean> => {
     return stopProxyServer()
   })
 
-  ipcMain.handle(IpcChannels.PROXY_GET_STATUS, async (): Promise<ProxyStatus> => {
+  registerHandle(IpcChannels.PROXY_GET_STATUS, async (): Promise<ProxyStatus> => {
     const isRunning = proxyServer.isRunning()
     const port = proxyStatusManager.getPort()
     const host = isRunning
@@ -185,7 +213,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   })
 
-  ipcMain.handle(IpcChannels.PROXY_GET_STATISTICS, async () => {
+  registerHandle(IpcChannels.PROXY_GET_STATISTICS, async () => {
     const stats = proxyStatusManager.getStatistics()
     return {
       totalRequests: stats.totalRequests,
@@ -200,27 +228,23 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   })
 
-  ipcMain.handle(IpcChannels.PROXY_RESET_STATISTICS, async (): Promise<void> => {
+  registerHandle(IpcChannels.PROXY_RESET_STATISTICS, async (): Promise<void> => {
     proxyStatusManager.resetStatistics()
   })
 
-  ipcMain.handle(IpcChannels.CONFIG_GET, async () => {
+  registerHandle(IpcChannels.CONFIG_GET, async () => {
     return storeManager.getConfig()
   })
 
-  ipcMain.handle(IpcChannels.CONFIG_UPDATE, async (_, updates: Partial<AppConfig>) => {
+  registerHandle(IpcChannels.CONFIG_UPDATE, async (updates: Partial<AppConfig>) => {
     const newConfig = storeManager.updateConfig(updates)
     
-    BrowserWindow.getAllWindows().forEach((win) => {
-      if (!win.isDestroyed()) {
-        win.webContents.send(IpcChannels.CONFIG_CHANGED, newConfig)
-      }
-    })
+    transport.broadcast(IpcChannels.CONFIG_CHANGED, newConfig)
     
     return true
   })
 
-  ipcMain.handle(IpcChannels.STORE_GET, async (_, key: string): Promise<unknown> => {
+  registerHandle(IpcChannels.STORE_GET, async (key: string): Promise<unknown> => {
     if (key === 'logs') {
       return storeManager.getLogs()
     }
@@ -228,7 +252,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     return store?.get(key)
   })
 
-  ipcMain.handle(IpcChannels.STORE_SET, async (_, key: string, value: unknown): Promise<void> => {
+  registerHandle(IpcChannels.STORE_SET, async (key: string, value: unknown): Promise<void> => {
     if (key === 'logs') {
       storeManager.replaceLogs(Array.isArray(value) ? value as LogEntry[] : [])
       return
@@ -236,15 +260,11 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     const store = storeManager.getStore()
     store?.set(key as 'providers' | 'accounts' | 'config' | 'logs', value as never)
     if (key === 'config') {
-      BrowserWindow.getAllWindows().forEach((win) => {
-        if (!win.isDestroyed()) {
-          win.webContents.send(IpcChannels.CONFIG_CHANGED, value)
-        }
-      })
+      transport.broadcast(IpcChannels.CONFIG_CHANGED, value)
     }
   })
 
-  ipcMain.handle(IpcChannels.STORE_DELETE, async (_, key: string): Promise<void> => {
+  registerHandle(IpcChannels.STORE_DELETE, async (key: string): Promise<void> => {
     if (key === 'logs') {
       storeManager.clearLogs()
       return
@@ -253,19 +273,19 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     store?.delete(key as 'providers' | 'accounts' | 'config' | 'logs')
   })
 
-  ipcMain.handle(IpcChannels.STORE_CLEAR_ALL, async (): Promise<void> => {
+  registerHandle(IpcChannels.STORE_CLEAR_ALL, async (): Promise<void> => {
     storeManager.clearAll()
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_GET_ALL, async (): Promise<Provider[]> => {
+  registerHandle(IpcChannels.PROVIDERS_GET_ALL, async (): Promise<Provider[]> => {
     return ProviderManager.getAll()
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_GET_BUILTIN, async () => {
+  registerHandle(IpcChannels.PROVIDERS_GET_BUILTIN, async () => {
     return getBuiltinProviders()
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_ADD, async (_, data: {
+  registerHandle(IpcChannels.PROVIDERS_ADD, async (data: {
     id?: string
     name: string
     type?: 'builtin' | 'custom'
@@ -279,15 +299,15 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     return CustomProviderManager.create(data)
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_UPDATE, async (_, id: string, updates: Partial<Provider>): Promise<Provider | null> => {
+  registerHandle(IpcChannels.PROVIDERS_UPDATE, async (id: string, updates: Partial<Provider>): Promise<Provider | null> => {
     return ProviderManager.update(id, updates)
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_DELETE, async (_, id: string): Promise<boolean> => {
+  registerHandle(IpcChannels.PROVIDERS_DELETE, async (id: string): Promise<boolean> => {
     return CustomProviderManager.delete(id)
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_CHECK_STATUS, async (_, providerId: string): Promise<ProviderCheckResult> => {
+  registerHandle(IpcChannels.PROVIDERS_CHECK_STATUS, async (providerId: string): Promise<ProviderCheckResult> => {
     const provider = ProviderManager.getById(providerId)
 
     if (!provider) {
@@ -306,7 +326,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     return result
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_CHECK_ALL_STATUS, async (): Promise<Record<string, ProviderCheckResult>> => {
+  registerHandle(IpcChannels.PROVIDERS_CHECK_ALL_STATUS, async (): Promise<Record<string, ProviderCheckResult>> => {
     const providers = ProviderManager.getAll()
     const results: Record<string, ProviderCheckResult> = {}
     const statusUpdates: Array<{ id: string; status: Provider['status']; lastStatusCheck: number }> = []
@@ -328,19 +348,19 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     return results
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_DUPLICATE, async (_, id: string): Promise<Provider> => {
+  registerHandle(IpcChannels.PROVIDERS_DUPLICATE, async (id: string): Promise<Provider> => {
     return CustomProviderManager.duplicate(id)
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_EXPORT, async (_, id: string): Promise<string> => {
+  registerHandle(IpcChannels.PROVIDERS_EXPORT, async (id: string): Promise<string> => {
     return CustomProviderManager.exportProvider(id)
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_IMPORT, async (_, jsonData: string): Promise<Provider> => {
+  registerHandle(IpcChannels.PROVIDERS_IMPORT, async (jsonData: string): Promise<Provider> => {
     return CustomProviderManager.importProvider(jsonData)
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_SYNC_MODELS, async (_, providerId: string): Promise<{
+  registerHandle(IpcChannels.PROVIDERS_SYNC_MODELS, async (providerId: string): Promise<{
     success: boolean
     supportedModels?: string[]
     modelMappings?: Record<string, string>
@@ -370,7 +390,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_UPDATE_MODELS, async (_, providerId: string): Promise<{
+  registerHandle(IpcChannels.PROVIDERS_UPDATE_MODELS, async (providerId: string): Promise<{
     success: boolean
     modelsCount?: number
     error?: string
@@ -485,7 +505,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_GET_EFFECTIVE_MODELS, async (_, providerId: string) => {
+  registerHandle(IpcChannels.PROVIDERS_GET_EFFECTIVE_MODELS, async (providerId: string) => {
     try {
       return storeManager.getEffectiveModels(providerId)
     } catch (error) {
@@ -494,7 +514,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_ADD_CUSTOM_MODEL, async (_, providerId: string, model: { displayName: string; actualModelId: string }) => {
+  registerHandle(IpcChannels.PROVIDERS_ADD_CUSTOM_MODEL, async (providerId: string, model: { displayName: string; actualModelId: string }) => {
     try {
       return {
         success: true,
@@ -510,7 +530,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_REMOVE_MODEL, async (_, providerId: string, modelName: string) => {
+  registerHandle(IpcChannels.PROVIDERS_REMOVE_MODEL, async (providerId: string, modelName: string) => {
     try {
       return {
         success: true,
@@ -526,7 +546,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   })
 
-  ipcMain.handle(IpcChannels.PROVIDERS_RESET_MODELS, async (_, providerId: string) => {
+  registerHandle(IpcChannels.PROVIDERS_RESET_MODELS, async (providerId: string) => {
     try {
       return {
         success: true,
@@ -542,19 +562,19 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   })
 
-  ipcMain.handle(IpcChannels.ACCOUNTS_GET_ALL, async (_, includeCredentials?: boolean): Promise<Account[]> => {
+  registerHandle(IpcChannels.ACCOUNTS_GET_ALL, async (includeCredentials?: boolean): Promise<Account[]> => {
     return AccountManager.getAll(includeCredentials)
   })
 
-  ipcMain.handle(IpcChannels.ACCOUNTS_GET_BY_ID, async (_, id: string, includeCredentials?: boolean): Promise<Account | null> => {
+  registerHandle(IpcChannels.ACCOUNTS_GET_BY_ID, async (id: string, includeCredentials?: boolean): Promise<Account | null> => {
     return storeManager.getAccountById(id, includeCredentials) || null
   })
 
-  ipcMain.handle(IpcChannels.ACCOUNTS_GET_BY_PROVIDER, async (_, providerId: string): Promise<Account[]> => {
+  registerHandle(IpcChannels.ACCOUNTS_GET_BY_PROVIDER, async (providerId: string): Promise<Account[]> => {
     return storeManager.getAccountsByProviderId(providerId)
   })
 
-  ipcMain.handle(IpcChannels.ACCOUNTS_ADD, async (_, data: {
+  registerHandle(IpcChannels.ACCOUNTS_ADD, async (data: {
     providerId: string
     name: string
     email?: string
@@ -564,20 +584,20 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     return AccountManager.create(data)
   })
 
-  ipcMain.handle(IpcChannels.ACCOUNTS_UPDATE, async (_, id: string, updates: Partial<Account>): Promise<Account | null> => {
+  registerHandle(IpcChannels.ACCOUNTS_UPDATE, async (id: string, updates: Partial<Account>): Promise<Account | null> => {
     return AccountManager.update(id, updates)
   })
 
-  ipcMain.handle(IpcChannels.ACCOUNTS_DELETE, async (_, id: string): Promise<boolean> => {
+  registerHandle(IpcChannels.ACCOUNTS_DELETE, async (id: string): Promise<boolean> => {
     return AccountManager.delete(id)
   })
 
-  ipcMain.handle(IpcChannels.ACCOUNTS_VALIDATE, async (_, accountId: string): Promise<boolean> => {
+  registerHandle(IpcChannels.ACCOUNTS_VALIDATE, async (accountId: string): Promise<boolean> => {
     const result = await AccountManager.validate(accountId)
     return result.valid
   })
 
-  ipcMain.handle(IpcChannels.ACCOUNTS_VALIDATE_TOKEN, async (_, providerId: string, credentials: Record<string, string>) => {
+  registerHandle(IpcChannels.ACCOUNTS_VALIDATE_TOKEN, async (providerId: string, credentials: Record<string, string>) => {
     let provider = ProviderManager.getById(providerId)
     
     // If provider not in store, check builtin providers
@@ -618,7 +638,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     return ProviderChecker.checkAccountToken(provider, tempAccount)
   })
 
-  ipcMain.handle(IpcChannels.ACCOUNTS_GET_CREDITS, async (_, accountId: string): Promise<{
+  registerHandle(IpcChannels.ACCOUNTS_GET_CREDITS, async (accountId: string): Promise<{
     totalCredits: number
     usedCredits: number
     remainingCredits: number
@@ -646,7 +666,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   })
 
-  ipcMain.handle(IpcChannels.ACCOUNTS_CLEAR_CHATS, async (_, accountId: string): Promise<{ success: boolean; error?: string }> => {
+  registerHandle(IpcChannels.ACCOUNTS_CLEAR_CHATS, async (accountId: string): Promise<{ success: boolean; error?: string }> => {
     try {
       const account = AccountManager.getById(accountId, true)
       if (!account) {
@@ -674,7 +694,15 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   })
 
-  ipcMain.handle(IpcChannels.OAUTH_START_LOGIN, async (_, providerId: string, providerType: ProviderVendor): Promise<OAuthResult> => {
+  registerHandle(IpcChannels.OAUTH_START_LOGIN, async (providerId: string, providerType: ProviderVendor): Promise<OAuthResult> => {
+    if (transport.isWeb) {
+      return {
+        success: false,
+        providerId,
+        providerType,
+        error: 'Browser OAuth login is only available in the desktop app. Please use Token / Cookie login in Web mode.',
+      }
+    }
     console.log('Starting OAuth login:', providerId, providerType)
     return await oauthManager.startLogin({
       providerId,
@@ -682,44 +710,52 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     })
   })
 
-  ipcMain.handle(IpcChannels.OAUTH_CANCEL_LOGIN, async (): Promise<void> => {
+  registerHandle(IpcChannels.OAUTH_CANCEL_LOGIN, async (): Promise<void> => {
     console.log('Cancel OAuth login')
     await oauthManager.cancelLogin()
   })
 
-  ipcMain.handle(IpcChannels.OAUTH_LOGIN_WITH_TOKEN, async (_, data: { providerId: string, providerType: ProviderVendor, token: string, realUserID?: string, mimoUserId?: string, mimoPhToken?: string }): Promise<OAuthResult> => {
+  registerHandle(IpcChannels.OAUTH_LOGIN_WITH_TOKEN, async (data: { providerId: string, providerType: ProviderVendor, token: string, realUserID?: string, mimoUserId?: string, mimoPhToken?: string }): Promise<OAuthResult> => {
     return await oauthManager.loginWithToken(data.providerId, data.providerType as ProviderType, data.token, data.realUserID, data.mimoUserId, data.mimoPhToken)
   })
 
-  ipcMain.handle(IpcChannels.OAUTH_START_IN_APP_LOGIN, async (_, data: { providerId: string, providerType: ProviderVendor, timeout?: number }): Promise<OAuthResult> => {
+  registerHandle(IpcChannels.OAUTH_START_IN_APP_LOGIN, async (data: { providerId: string, providerType: ProviderVendor, timeout?: number }): Promise<OAuthResult> => {
+    if (transport.isWeb) {
+      return {
+        success: false,
+        providerId: data.providerId,
+        providerType: data.providerType,
+        error: 'In-app browser login is only available in the desktop app. Please use Token / Cookie login in Web mode.',
+      }
+    }
     console.log('Starting in-app OAuth login:', data.providerId, data.providerType)
     const config = storeManager.getConfig()
     const proxyMode = (config as any).oauthProxyMode || 'system'
     return await oauthManager.startInAppLogin(data.providerId, data.providerType as ProviderType, data.timeout, proxyMode)
   })
 
-  ipcMain.handle(IpcChannels.OAUTH_CANCEL_IN_APP_LOGIN, async (): Promise<void> => {
+  registerHandle(IpcChannels.OAUTH_CANCEL_IN_APP_LOGIN, async (): Promise<void> => {
     console.log('Cancel in-app OAuth login')
     oauthManager.cancelInAppLogin()
   })
 
-  ipcMain.handle(IpcChannels.OAUTH_IN_APP_LOGIN_STATUS, async (): Promise<boolean> => {
+  registerHandle(IpcChannels.OAUTH_IN_APP_LOGIN_STATUS, async (): Promise<boolean> => {
     return oauthManager.isInAppLoginOpen()
   })
 
-  ipcMain.handle(IpcChannels.OAUTH_VALIDATE_TOKEN, async (_, data: { providerId: string, providerType: ProviderVendor, credentials: Record<string, string> }) => {
+  registerHandle(IpcChannels.OAUTH_VALIDATE_TOKEN, async (data: { providerId: string, providerType: ProviderVendor, credentials: Record<string, string> }) => {
     return await oauthManager.validateToken(data.providerId, data.providerType as ProviderType, data.credentials)
   })
 
-  ipcMain.handle(IpcChannels.OAUTH_REFRESH_TOKEN, async (_, data: { providerId: string, providerType: ProviderVendor, credentials: Record<string, string> }) => {
+  registerHandle(IpcChannels.OAUTH_REFRESH_TOKEN, async (data: { providerId: string, providerType: ProviderVendor, credentials: Record<string, string> }) => {
     return await oauthManager.refreshToken(data.providerId, data.providerType as ProviderType, data.credentials)
   })
 
-  ipcMain.handle(IpcChannels.OAUTH_GET_STATUS, async (): Promise<string> => {
+  registerHandle(IpcChannels.OAUTH_GET_STATUS, async (): Promise<string> => {
     return oauthManager.getStatus()
   })
 
-  ipcMain.handle(IpcChannels.LOGS_GET, async (_, filter?: {
+  registerHandle(IpcChannels.LOGS_GET, async (filter?: {
     level?: LogLevel | 'all'
     keyword?: string
     startTime?: number
@@ -730,33 +766,33 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     return storeManager.getLogs(filter)
   })
 
-  ipcMain.handle(IpcChannels.LOGS_GET_STATS, async () => {
+  registerHandle(IpcChannels.LOGS_GET_STATS, async () => {
     return storeManager.getLogStats()
   })
 
-  ipcMain.handle(IpcChannels.LOGS_GET_TREND, async (_, days?: number) => {
+  registerHandle(IpcChannels.LOGS_GET_TREND, async (days?: number) => {
     return storeManager.getLogTrend(days)
   })
 
-  ipcMain.handle(IpcChannels.LOGS_GET_ACCOUNT_TREND, async (_, accountId: string, days?: number) => {
+  registerHandle(IpcChannels.LOGS_GET_ACCOUNT_TREND, async (accountId: string, days?: number) => {
     return storeManager.getAccountLogTrend(accountId, days)
   })
 
-  ipcMain.handle(IpcChannels.LOGS_CLEAR, async (): Promise<void> => {
+  registerHandle(IpcChannels.LOGS_CLEAR, async (): Promise<void> => {
     storeManager.clearLogs()
   })
 
-  ipcMain.handle(IpcChannels.LOGS_EXPORT, async (_, format?: 'json' | 'txt'): Promise<string> => {
+  registerHandle(IpcChannels.LOGS_EXPORT, async (format?: 'json' | 'txt'): Promise<string> => {
     return storeManager.exportLogs(format)
   })
 
-  ipcMain.handle(IpcChannels.LOGS_GET_BY_ID, async (_, id: string): Promise<LogEntry | undefined> => {
+  registerHandle(IpcChannels.LOGS_GET_BY_ID, async (id: string): Promise<LogEntry | undefined> => {
     return storeManager.getLogById(id)
   })
 
   // ==================== Request Logs Handlers ====================
 
-  ipcMain.handle(IpcChannels.REQUEST_LOGS_GET, async (_, filter?: {
+  registerHandle(IpcChannels.REQUEST_LOGS_GET, async (filter?: {
     status?: 'success' | 'error'
     providerId?: string
     limit?: number
@@ -764,67 +800,72 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     return storeManager.getRequestLogs(filter?.limit, filter)
   })
 
-  ipcMain.handle(IpcChannels.REQUEST_LOGS_GET_BY_ID, async (_, id: string) => {
+  registerHandle(IpcChannels.REQUEST_LOGS_GET_BY_ID, async (id: string) => {
     return storeManager.getRequestLogById(id)
   })
 
-  ipcMain.handle(IpcChannels.REQUEST_LOGS_GET_STATS, async () => {
+  registerHandle(IpcChannels.REQUEST_LOGS_GET_STATS, async () => {
     return storeManager.getRequestLogStats()
   })
 
-  ipcMain.handle(IpcChannels.REQUEST_LOGS_GET_TREND, async (_, days?: number) => {
+  registerHandle(IpcChannels.REQUEST_LOGS_GET_TREND, async (days?: number) => {
     return storeManager.getRequestLogTrend(days)
   })
 
-  ipcMain.handle(IpcChannels.REQUEST_LOGS_CLEAR, async (): Promise<void> => {
+  registerHandle(IpcChannels.REQUEST_LOGS_CLEAR, async (): Promise<void> => {
     storeManager.clearRequestLogs()
   })
 
   // ==================== Statistics Handlers ====================
 
-  ipcMain.handle(IpcChannels.STATISTICS_GET, async () => {
+  registerHandle(IpcChannels.STATISTICS_GET, async () => {
     return storeManager.getStatistics()
   })
 
-  ipcMain.handle(IpcChannels.STATISTICS_GET_TODAY, async () => {
+  registerHandle(IpcChannels.STATISTICS_GET_TODAY, async () => {
     return storeManager.getTodayStatistics()
   })
 
-  ipcMain.handle(IpcChannels.APP_GET_VERSION, async (): Promise<string> => {
-    return app.getVersion()
+  registerHandle(IpcChannels.APP_GET_VERSION, async (): Promise<string> => {
+    return transport.getAppVersion()
   })
 
-  ipcMain.handle(IpcChannels.APP_CHECK_UPDATE, async () => {
+  registerHandle(IpcChannels.APP_CHECK_UPDATE, async () => {
+    if (!options.updater) {
+      return { ...IDLE_UPDATE_STATUS }
+    }
     try {
-      await updaterManager.checkForUpdates()
-      return updaterManager.getStatus()
+      await options.updater.checkForUpdates()
+      return options.updater.getStatus()
     } catch (error) {
       console.error('[App] Check update error:', error)
       return {
-        ...updaterManager.getStatus(),
+        ...options.updater.getStatus(),
         checking: false,
         error: error instanceof Error ? error.message : String(error),
       }
     }
   })
 
-  ipcMain.handle(IpcChannels.APP_DOWNLOAD_UPDATE, async (): Promise<void> => {
-    await updaterManager.downloadUpdate()
+  registerHandle(IpcChannels.APP_DOWNLOAD_UPDATE, async (): Promise<void> => {
+    if (options.updater) {
+      await options.updater.downloadUpdate()
+    }
   })
 
-  ipcMain.handle(IpcChannels.APP_INSTALL_UPDATE, async (): Promise<void> => {
-    updaterManager.quitAndInstall()
+  registerHandle(IpcChannels.APP_INSTALL_UPDATE, async (): Promise<void> => {
+    options.updater?.quitAndInstall()
   })
 
-  ipcMain.handle(IpcChannels.APP_GET_UPDATE_STATUS, async () => {
-    return updaterManager.getStatus()
+  registerHandle(IpcChannels.APP_GET_UPDATE_STATUS, async () => {
+    return options.updater ? options.updater.getStatus() : { ...IDLE_UPDATE_STATUS }
   })
 
-  ipcMain.handle(IpcChannels.APP_MINIMIZE, async (): Promise<void> => {
+  registerHandle(IpcChannels.APP_MINIMIZE, async (): Promise<void> => {
     mainWindow?.minimize()
   })
 
-  ipcMain.handle(IpcChannels.APP_MAXIMIZE, async (): Promise<void> => {
+  registerHandle(IpcChannels.APP_MAXIMIZE, async (): Promise<void> => {
     if (mainWindow?.isMaximized()) {
       mainWindow.unmaximize()
     } else {
@@ -832,26 +873,29 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   })
 
-  ipcMain.handle(IpcChannels.APP_CLOSE, async (): Promise<void> => {
+  registerHandle(IpcChannels.APP_CLOSE, async (): Promise<void> => {
     const config = storeManager.getConfig()
     if (config.minimizeToTray) {
       mainWindow?.hide()
     } else {
-      app.isQuitting = true
+      const electron = getElectronModule()
+      if (electron?.app) {
+        ;(electron.app as any).isQuitting = true
+      }
       mainWindow?.close()
     }
   })
 
-  ipcMain.handle(IpcChannels.APP_SHOW_WINDOW, async (): Promise<void> => {
+  registerHandle(IpcChannels.APP_SHOW_WINDOW, async (): Promise<void> => {
     mainWindow?.show()
     mainWindow?.focus()
   })
 
-  ipcMain.handle(IpcChannels.APP_HIDE_WINDOW, async (): Promise<void> => {
+  registerHandle(IpcChannels.APP_HIDE_WINDOW, async (): Promise<void> => {
     mainWindow?.hide()
   })
 
-  ipcMain.handle(IpcChannels.APP_OPEN_EXTERNAL, async (_, url: string): Promise<void> => {
+  registerHandle(IpcChannels.APP_OPEN_EXTERNAL, async (url: string): Promise<void> => {
     const opened = await openSafeExternalUrl(url)
     if (!opened) {
       throw new Error('Blocked unsafe external URL protocol')
@@ -860,88 +904,88 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
 
   // ==================== System Prompts Handlers ====================
 
-  ipcMain.handle(IpcChannels.PROMPTS_GET_ALL, async (): Promise<SystemPrompt[]> => {
+  registerHandle(IpcChannels.PROMPTS_GET_ALL, async (): Promise<SystemPrompt[]> => {
     return storeManager.getSystemPrompts()
   })
 
-  ipcMain.handle(IpcChannels.PROMPTS_GET_BUILTIN, async (): Promise<SystemPrompt[]> => {
+  registerHandle(IpcChannels.PROMPTS_GET_BUILTIN, async (): Promise<SystemPrompt[]> => {
     return storeManager.getBuiltinPrompts()
   })
 
-  ipcMain.handle(IpcChannels.PROMPTS_GET_CUSTOM, async (): Promise<SystemPrompt[]> => {
+  registerHandle(IpcChannels.PROMPTS_GET_CUSTOM, async (): Promise<SystemPrompt[]> => {
     return storeManager.getCustomPrompts()
   })
 
-  ipcMain.handle(IpcChannels.PROMPTS_GET_BY_ID, async (_, id: string): Promise<SystemPrompt | undefined> => {
+  registerHandle(IpcChannels.PROMPTS_GET_BY_ID, async (id: string): Promise<SystemPrompt | undefined> => {
     return storeManager.getSystemPromptById(id)
   })
 
-  ipcMain.handle(IpcChannels.PROMPTS_ADD, async (_, prompt: Omit<SystemPrompt, 'id' | 'createdAt' | 'updatedAt'>): Promise<SystemPrompt> => {
+  registerHandle(IpcChannels.PROMPTS_ADD, async (prompt: Omit<SystemPrompt, 'id' | 'createdAt' | 'updatedAt'>): Promise<SystemPrompt> => {
     return storeManager.addSystemPrompt(prompt)
   })
 
-  ipcMain.handle(IpcChannels.PROMPTS_UPDATE, async (_, id: string, updates: Partial<SystemPrompt>): Promise<SystemPrompt | null> => {
+  registerHandle(IpcChannels.PROMPTS_UPDATE, async (id: string, updates: Partial<SystemPrompt>): Promise<SystemPrompt | null> => {
     return storeManager.updateSystemPrompt(id, updates)
   })
 
-  ipcMain.handle(IpcChannels.PROMPTS_DELETE, async (_, id: string): Promise<boolean> => {
+  registerHandle(IpcChannels.PROMPTS_DELETE, async (id: string): Promise<boolean> => {
     return storeManager.deleteSystemPrompt(id)
   })
 
-  ipcMain.handle(IpcChannels.PROMPTS_GET_BY_TYPE, async (_, type: SystemPrompt['type']): Promise<SystemPrompt[]> => {
+  registerHandle(IpcChannels.PROMPTS_GET_BY_TYPE, async (type: SystemPrompt['type']): Promise<SystemPrompt[]> => {
     return storeManager.getSystemPromptsByType(type)
   })
 
   // ==================== Session Management Handlers ====================
 
-  ipcMain.handle(IpcChannels.SESSION_GET_CONFIG, async (): Promise<SessionConfig> => {
+  registerHandle(IpcChannels.SESSION_GET_CONFIG, async (): Promise<SessionConfig> => {
     return sessionManager.getSessionConfig()
   })
 
-  ipcMain.handle(IpcChannels.SESSION_UPDATE_CONFIG, async (_, updates: Partial<SessionConfig>): Promise<SessionConfig> => {
+  registerHandle(IpcChannels.SESSION_UPDATE_CONFIG, async (updates: Partial<SessionConfig>): Promise<SessionConfig> => {
     return sessionManager.updateSessionConfig(updates)
   })
 
-  ipcMain.handle(IpcChannels.SESSION_GET_ALL, async (): Promise<SessionRecord[]> => {
+  registerHandle(IpcChannels.SESSION_GET_ALL, async (): Promise<SessionRecord[]> => {
     return sessionManager.getAllSessions()
   })
 
-  ipcMain.handle(IpcChannels.SESSION_GET_ACTIVE, async (): Promise<SessionRecord[]> => {
+  registerHandle(IpcChannels.SESSION_GET_ACTIVE, async (): Promise<SessionRecord[]> => {
     return sessionManager.getAllActiveSessions()
   })
 
-  ipcMain.handle(IpcChannels.SESSION_GET_BY_ID, async (_, id: string): Promise<SessionRecord | undefined> => {
+  registerHandle(IpcChannels.SESSION_GET_BY_ID, async (id: string): Promise<SessionRecord | undefined> => {
     return sessionManager.getSession(id)
   })
 
-  ipcMain.handle(IpcChannels.SESSION_GET_BY_ACCOUNT, async (_, accountId: string): Promise<SessionRecord[]> => {
+  registerHandle(IpcChannels.SESSION_GET_BY_ACCOUNT, async (accountId: string): Promise<SessionRecord[]> => {
     return sessionManager.getSessionsByAccount(accountId)
   })
 
-  ipcMain.handle(IpcChannels.SESSION_GET_BY_PROVIDER, async (_, providerId: string): Promise<SessionRecord[]> => {
+  registerHandle(IpcChannels.SESSION_GET_BY_PROVIDER, async (providerId: string): Promise<SessionRecord[]> => {
     return sessionManager.getSessionsByProvider(providerId)
   })
 
-  ipcMain.handle(IpcChannels.SESSION_DELETE, async (_, id: string): Promise<boolean> => {
+  registerHandle(IpcChannels.SESSION_DELETE, async (id: string): Promise<boolean> => {
     return sessionManager.deleteSession(id)
   })
 
-  ipcMain.handle(IpcChannels.SESSION_CLEAR_ALL, async (): Promise<void> => {
+  registerHandle(IpcChannels.SESSION_CLEAR_ALL, async (): Promise<void> => {
     return sessionManager.clearAllSessions()
   })
 
-  ipcMain.handle(IpcChannels.SESSION_CLEAN_EXPIRED, async (): Promise<number> => {
+  registerHandle(IpcChannels.SESSION_CLEAN_EXPIRED, async (): Promise<number> => {
     return sessionManager.cleanExpiredSessions()
   })
 
   // ==================== Management API Handlers ====================
 
-  ipcMain.handle(IpcChannels.MANAGEMENT_API_GET_CONFIG, async (): Promise<ManagementApiConfig> => {
+  registerHandle(IpcChannels.MANAGEMENT_API_GET_CONFIG, async (): Promise<ManagementApiConfig> => {
     const config = ConfigManager.get()
     return config.managementApi
   })
 
-  ipcMain.handle(IpcChannels.MANAGEMENT_API_UPDATE_CONFIG, async (_, updates: Partial<ManagementApiConfig>): Promise<ManagementApiConfig> => {
+  registerHandle(IpcChannels.MANAGEMENT_API_UPDATE_CONFIG, async (updates: Partial<ManagementApiConfig>): Promise<ManagementApiConfig> => {
     const config = ConfigManager.get()
     const currentManagementConfig = config.managementApi
     const newManagementConfig = { ...currentManagementConfig, ...updates }
@@ -951,7 +995,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     return newManagementConfig
   })
 
-  ipcMain.handle(IpcChannels.MANAGEMENT_API_GENERATE_SECRET, async (): Promise<string> => {
+  registerHandle(IpcChannels.MANAGEMENT_API_GENERATE_SECRET, async (): Promise<string> => {
     const newSecret = generateManagementSecret()
     
     const config = ConfigManager.get()
@@ -963,7 +1007,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
 
   // ==================== Context Management Handlers ====================
 
-  ipcMain.handle(IpcChannels.CONTEXT_MANAGEMENT_GET_CONFIG, async () => {
+  registerHandle(IpcChannels.CONTEXT_MANAGEMENT_GET_CONFIG, async () => {
     const config = ConfigManager.get()
     return config.contextManagement || {
       enabled: true,
@@ -976,7 +1020,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   })
 
-  ipcMain.handle(IpcChannels.CONTEXT_MANAGEMENT_UPDATE_CONFIG, async (_, updates: Partial<any>) => {
+  registerHandle(IpcChannels.CONTEXT_MANAGEMENT_UPDATE_CONFIG, async (updates: Partial<any>) => {
     const config = ConfigManager.get()
     const defaultContextConfig = {
       enabled: true,
@@ -1003,24 +1047,22 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
   })
 
   // Auto check-in handlers
-  ipcMain.handle(IpcChannels.CHECKIN_GET_CONFIG, async (): Promise<CheckinConfig> => {
+  registerHandle(IpcChannels.CHECKIN_GET_CONFIG, async (): Promise<CheckinConfig> => {
     return checkinManager.getConfig()
   })
 
-  ipcMain.handle(
-    IpcChannels.CHECKIN_UPDATE_CONFIG,
-    async (_event, updates: Partial<CheckinConfig>): Promise<CheckinConfig> => {
+  registerHandle(
+    IpcChannels.CHECKIN_UPDATE_CONFIG, async (updates: Partial<CheckinConfig>): Promise<CheckinConfig> => {
       return checkinManager.updateConfig(updates)
     }
   )
 
-  ipcMain.handle(IpcChannels.CHECKIN_GET_STATUS, async (): Promise<CheckinSchedulerStatus> => {
+  registerHandle(IpcChannels.CHECKIN_GET_STATUS, async (): Promise<CheckinSchedulerStatus> => {
     return checkinManager.getStatus()
   })
 
-  ipcMain.handle(
-    IpcChannels.CHECKIN_RUN_NOW,
-    async (_event, options?: { providerId?: string; force?: boolean }) => {
+  registerHandle(
+    IpcChannels.CHECKIN_RUN_NOW, async (options?: { providerId?: string; force?: boolean }) => {
       return checkinManager.runCheckin({
         providerId: options?.providerId,
         force: options?.force ?? true,
@@ -1028,9 +1070,8 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
     }
   )
 
-  ipcMain.handle(
-    IpcChannels.CHECKIN_RUN_ACCOUNT,
-    async (_event, accountId: string) => {
+  registerHandle(
+    IpcChannels.CHECKIN_RUN_ACCOUNT, async (accountId: string) => {
       return checkinManager.runCheckin({
         accountId,
         force: true,
@@ -1040,40 +1081,86 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
 
   checkinManager.removeAllListeners('statusChanged')
   checkinManager.on('statusChanged', (status: CheckinSchedulerStatus) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send(IpcChannels.CHECKIN_STATUS_CHANGED, status)
-    }
+    transport.broadcast(IpcChannels.CHECKIN_STATUS_CHANGED, status)
   })
 
   // Account Health Check & Webhook Alerting handlers
-  ipcMain.handle(IpcChannels.HEALTH_CHECK_GET_CONFIG, async () => {
+  registerHandle(IpcChannels.HEALTH_CHECK_GET_CONFIG, async () => {
     return accountHealthManager.getConfig()
   })
 
-  ipcMain.handle(
-    IpcChannels.HEALTH_CHECK_UPDATE_CONFIG,
-    async (_event, updates) => {
+  registerHandle(
+    IpcChannels.HEALTH_CHECK_UPDATE_CONFIG, async (updates) => {
       return accountHealthManager.updateConfig(updates || {})
     }
   )
 
-  ipcMain.handle(IpcChannels.HEALTH_CHECK_GET_REPORT, async () => {
+  registerHandle(IpcChannels.HEALTH_CHECK_GET_REPORT, async () => {
     return accountHealthManager.buildHealthReport()
   })
 
-  ipcMain.handle(IpcChannels.HEALTH_CHECK_RUN_NOW, async () => {
+  registerHandle(IpcChannels.HEALTH_CHECK_RUN_NOW, async () => {
     return accountHealthManager.checkAllAccounts({ triggerWebhook: true, forceWebhook: true })
   })
 
-  ipcMain.handle(
-    IpcChannels.HEALTH_CHECK_TEST_WEBHOOK,
-    async (_event, webhookUrl: string, webhookSecret?: string) => {
+  registerHandle(
+    IpcChannels.HEALTH_CHECK_TEST_WEBHOOK, async (webhookUrl: string, webhookSecret?: string) => {
       return accountHealthManager.sendTestWebhook(webhookUrl, webhookSecret)
     }
   )
   
+  oauthManager.removeAllListeners('progress')
   oauthManager.on('progress', (event) => {
-    mainWindow?.webContents.send(IpcChannels.OAUTH_PROGRESS, event)
+    transport.broadcast(IpcChannels.OAUTH_PROGRESS, event)
+  })
+
+  return { startProxyServer, stopProxyServer }
+}
+
+export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Promise<void> {
+  const electron = getElectronModule()
+  if (!electron) {
+    throw new Error('registerIpcHandlers requires an Electron runtime')
+  }
+  const { ipcMain, app, BrowserWindow: ElectronBrowserWindow } = electron
+  // Lazy require desktop-only modules so Web/Docker builds never execute them
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { TrayManager } = require('../tray/TrayManager') as typeof import('../tray/TrayManager')
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { UpdaterManager } = require('../updater') as typeof import('../updater')
+
+  const updaterManager = UpdaterManager.getInstance()
+  if (mainWindow) {
+    updaterManager.initialize(mainWindow)
+  }
+
+  const electronTransport: IpcRuntimeTransport = {
+    isWeb: false,
+    handle(channel, handler) {
+      ipcMain.handle(channel, (_event, ...args) => handler(...args))
+    },
+    broadcast(channel, ...args) {
+      ElectronBrowserWindow.getAllWindows().forEach((win) => {
+        if (!win.isDestroyed()) {
+          win.webContents.send(channel, ...args)
+        }
+      })
+    },
+    getAppVersion() {
+      return app.getVersion()
+    },
+    onProxyStatusChanged(isRunning) {
+      TrayManager.getInstance().updateProxyStatus(isRunning)
+    },
+  }
+
+  const { startProxyServer, stopProxyServer } = await registerCoreHandlers(electronTransport, {
+    mainWindow,
+    updater: updaterManager,
+  })
+
+  TrayManager.getInstance().setProxyToggleHandler(async (shouldStart) => {
+    return shouldStart ? startProxyServer() : stopProxyServer()
   })
 }
 
@@ -1101,32 +1188,38 @@ export function setProxyStatus(status: ProxyStatus): void {
   }
 }
 
-function registerErrorRecoveryHandlers(mainWindow: BrowserWindow | null): void {
-  ipcMain.handle(IpcChannels.STORE_RETRY_INIT, async (): Promise<{ success: boolean; error?: string }> => {
+function registerErrorRecoveryHandlers(
+  transport: IpcRuntimeTransport,
+  mainWindow: BrowserWindow | null
+): void {
+  transport.handle(IpcChannels.STORE_RETRY_INIT, async (): Promise<{ success: boolean; error?: string }> => {
     try {
       await storeManager.initialize()
       if (!storeManager.hasInitializationError()) {
-        mainWindow?.webContents.send(IpcChannels.STORE_INIT_ERROR, { message: null })
+        transport.broadcast(IpcChannels.STORE_INIT_ERROR, { message: null })
         return { success: true }
       }
-      return { 
-        success: false, 
-        error: storeManager.getInitializationError()?.message || 'Unknown error' 
+      return {
+        success: false,
+        error: storeManager.getInitializationError()?.message || 'Unknown error',
       }
     } catch (error) {
-      return { 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Failed to initialize storage' 
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to initialize storage',
       }
     }
   })
 
-  ipcMain.handle(IpcChannels.APP_GET_VERSION, async (): Promise<string> => {
-    return app.getVersion()
+  transport.handle(IpcChannels.APP_GET_VERSION, async (): Promise<string> => {
+    return transport.getAppVersion()
   })
 
-  ipcMain.handle(IpcChannels.APP_CLOSE, async (): Promise<void> => {
-    app.isQuitting = true
+  transport.handle(IpcChannels.APP_CLOSE, async (): Promise<void> => {
+    const electron = getElectronModule()
+    if (electron?.app) {
+      ;(electron.app as any).isQuitting = true
+    }
     mainWindow?.close()
   })
 }

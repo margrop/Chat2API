@@ -3,7 +3,8 @@
  * Manages authentication flows for providers, including local callback server and browser login
  */
 
-import { app, BrowserWindow } from 'electron'
+import type { BrowserWindow } from 'electron'
+import { getElectronModule } from '../runtime/env'
 import { openSafeExternalUrl } from '../utils/safeExternalUrl'
 import crypto from 'crypto'
 import http from 'http'
@@ -277,6 +278,7 @@ export class OAuthManager extends EventEmitter {
         this.mainWindow.moveTop()
       }
       this.mainWindow.focus()
+      const app = getElectronModule()?.app
       if (process.platform === 'darwin' && typeof app?.focus === 'function') {
         app.focus({ steal: true })
       }

@@ -111,7 +111,34 @@ npm run build:mac          # 构建 macOS 版本 (dmg, zip)
 npm run build:win          # 构建 Windows 版本 (nsis)
 npm run build:linux        # 构建 Linux 版本 (AppImage, deb)
 npm run build:all          # 构建所有平台
+npm run build:web          # 构建独立 Web / Docker 服务端与共享前端
+npm run start:web          # 本地启动独立 Web 服务
 ```
+
+### Docker Web 部署
+
+Chat2API 同步提供与桌面端共用同一份前后端代码的 Docker Web 版本（单端口 `8080` 同时提供 Web 管理界面与 OpenAI 兼容 `/v1` API）：
+
+```bash
+# 使用 Docker Compose 一键启动
+CHAT2API_WEB_PASSWORD=your-strong-password docker compose up -d
+
+# 或直接运行多架构官方镜像
+docker run -d \
+  --name chat2api \
+  -p 8080:8080 \
+  -v $(pwd)/data:/data \
+  -e CHAT2API_WEB_PASSWORD=your-strong-password \
+  ghcr.io/margrop/chat2api:latest
+```
+
+| 环境变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `CHAT2API_PORT` | `8080` | Web 管理后台与 `/v1` 代理共用的监听端口 |
+| `CHAT2API_DATA_DIR` | `/data` | 账号、配置与日志持久化目录 |
+| `CHAT2API_WEB_PASSWORD` | *(空)* | Web 管理后台访问密码（非本机访问时强烈建议设置） |
+| `CHAT2API_ENCRYPTION_KEY` | *(空)* | 可选 AES-256-GCM 密钥，用于加密持久化 `/data/data.json` |
+| `CHAT2API_PROXY_AUTO_START` | `true` | 容器启动时自动开启 `/v1` 代理服务 |
 
 ## 📖 使用方法
 

@@ -3,7 +3,8 @@
  * Manages in-app browser window for OAuth login and token extraction
  */
 
-import { BrowserWindow, session, Session } from 'electron'
+import type { BrowserWindow, Session } from 'electron'
+import { getElectronModule } from '../runtime/env'
 import { EventEmitter } from 'events'
 import { ProviderType } from './types'
 import { TokenExtractionConfig, getTokenExtractionConfig } from './tokenExtractionConfig'
@@ -180,7 +181,7 @@ export class InAppLoginManager extends EventEmitter {
     if (!this.config) return
 
     const partition = `persist:oauth-${Date.now()}`
-    this.loginSession = session.fromPartition(partition)
+    this.loginSession = getElectronModule()!.session.fromPartition(partition)
 
     if (this.options?.proxyMode === 'none') {
       this.loginSession.setProxy({ mode: 'direct' }).catch((error) => {
@@ -188,7 +189,7 @@ export class InAppLoginManager extends EventEmitter {
       })
     }
 
-    this.loginWindow = new BrowserWindow({
+    this.loginWindow = new (getElectronModule()!.BrowserWindow)({
       width: 500,
       height: 700,
       show: false,

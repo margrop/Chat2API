@@ -1,4 +1,5 @@
-import { app, BrowserWindow } from 'electron'
+import type { BrowserWindow } from 'electron'
+import { getAppDataDir, getElectronModule } from '../runtime/env'
 import * as fs from 'fs'
 import * as path from 'path'
 import type { LogEntry, LogLevel } from '../../shared/types'
@@ -38,7 +39,8 @@ class LogManager {
   private mainWindow: BrowserWindow | null = null
 
   constructor() {
-    const userDataPath = app.getPath('userData')
+    const electron = getElectronModule()
+    const userDataPath = electron?.app?.getPath ? electron.app.getPath('userData') : getAppDataDir()
     const logDir = path.join(userDataPath, 'logs')
     
     if (!fs.existsSync(logDir)) {

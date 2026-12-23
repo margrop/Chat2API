@@ -37,6 +37,8 @@ export class ProxyServer {
   private server: HttpServer | null = null
   private port: number = 8080
   private host: string = '127.0.0.1'
+  private webHosted: boolean = false
+  private webProxyActive: boolean = false
   private pendingKeyUsage: Map<string, { count: number; lastUsedAt: number }> = new Map()
   private keyUsageFlushTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -72,6 +74,22 @@ export class ProxyServer {
       formLimit: '50mb',
       textLimit: '50mb',
     }))
+
+    // In Web-hosted mode, block /v1/* proxy endpoints when proxy is paused/stopped
+    this.app.use(async (ctx, next) => {
+      if (this.webHosted && !this.webProxyActive && ctx.path.startsWith('/v1/')) {
+        ctx.status = 503
+        ctx.body = {
+          error: {
+            message: 'Proxy server is currently stopped',
+            type: 'service_unavailable',
+            code: 'proxy_stopped',
+          },
+        }
+        return
+      }
+      await next()
+    })
 
     // API Key validation middleware
     this.app.use(async (ctx, next) => {
@@ -291,7 +309,41 @@ export class ProxyServer {
   /**
    * Start server
    */
+  /**
+   * Attach ProxyServer to an external Web HTTP server (Docker / Web mode).
+   * Allows toggling proxy availability without shutting down the Web UI HTTP listener.
+   */
+  enableWebHostedMode(port: number, host: string): void {
+    this.webHosted = true
+    this.port = port
+    this.host = host
+    proxyStatusManager.setPort(port)
+    proxyStatusManager.setHost(host)
+  }
+
+  /**
+   * Expose the underlying Koa request handler for Web-hosted single-port routing.
+   */
+  getRequestCallback() {
+    return this.app.callback()
+  }
+
   async start(port?: number, host?: string): Promise<boolean> {
+    if (this.webHosted) {
+      if (this.webProxyActive) {
+        return false
+      }
+      this.port = port || this.port || proxyStatusManager.getPort()
+      this.host = host || this.host || proxyStatusManager.getHost()
+      sessionManager.initialize()
+      this.webProxyActive = true
+      proxyStatusManager.start()
+      proxyStatusManager.setPort(this.port)
+      proxyStatusManager.setHost(this.host)
+      storeManager.addLog('info', `Proxy server started in Web mode on ${this.host}:${this.port}`)
+      return true
+    }
+
     if (this.server) {
       return false
     }
@@ -388,6 +440,16 @@ export class ProxyServer {
    */
   async stop(): Promise<boolean> {
     this.flushApiKeyUsage()
+    if (this.webHosted) {
+      if (!this.webProxyActive) {
+        return false
+      }
+      sessionManager.destroy()
+      this.webProxyActive = false
+      proxyStatusManager.stop()
+      storeManager.addLog('info', 'Proxy server stopped (Web UI remains active)')
+      return true
+    }
     if (!this.server) {
       return false
     }
@@ -424,6 +486,9 @@ export class ProxyServer {
    * Check if server is running
    */
   isRunning(): boolean {
+    if (this.webHosted) {
+      return this.webProxyActive && proxyStatusManager.getRunningStatus().isRunning
+    }
     return this.server !== null && proxyStatusManager.getRunningStatus().isRunning
   }
 

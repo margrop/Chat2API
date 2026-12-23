@@ -1,4 +1,4 @@
-import { shell } from 'electron'
+import { getElectronModule } from '../runtime/env'
 
 const ALLOWED_EXTERNAL_PROTOCOLS = new Set(['http:', 'https:'])
 
@@ -26,6 +26,9 @@ export async function openSafeExternalUrl(rawUrl: string): Promise<boolean> {
     console.warn('[Security] Blocked unsafe external URL:', rawUrl)
     return false
   }
-  await shell.openExternal(rawUrl.trim())
+  const electron = getElectronModule()
+  if (electron?.shell) {
+    await electron.shell.openExternal(rawUrl.trim())
+  }
   return true
 }

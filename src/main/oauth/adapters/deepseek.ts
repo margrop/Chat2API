@@ -4,7 +4,7 @@
  */
 
 import axios from 'axios'
-import { shell } from 'electron'
+import { getElectronModule } from '../../runtime/env'
 import { BaseOAuthAdapter } from './base'
 import {
   OAuthResult,
@@ -57,7 +57,7 @@ export class DeepSeekAdapter extends BaseOAuthAdapter {
     this.emitProgress('pending', 'Opening browser...')
     
     try {
-      await shell.openExternal(DEEPSEEK_API_BASE)
+      await (getElectronModule()?.shell?.openExternal ?? (async () => {}))(DEEPSEEK_API_BASE)
       this.emitProgress('pending', 'Please log in via browser and enter Token manually')
       
       return {
