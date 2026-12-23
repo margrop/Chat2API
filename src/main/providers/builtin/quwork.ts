@@ -14,16 +14,20 @@ export const quworkConfig: BuiltinProviderConfig = {
   enabled: true,
   description: 'QuWork (QurWork) - OpenAI-compatible multi-model inference gateway with daily auto check-in',
   supportedModels: [
-    'deepseek-v3.2',
-    'qwen3-max',
-    'glm-4.7',
-    'kimi-k2.5',
+    'deepseek-v4.1-flash',
+    'deepseek-v4-pro',
+    'qwen4-max',
+    'glm-5.4',
+    'kimi-k3.1-pro',
+    'minimax-m4',
   ],
   modelMappings: {
-    'deepseek-v3.2': 'deepseek-v3.2',
-    'qwen3-max': 'qwen3-max',
-    'glm-4.7': 'glm-4.7',
-    'kimi-k2.5': 'kimi-k2.5',
+    'deepseek-v4.1-flash': 'deepseek-v4.1-flash',
+    'deepseek-v4-pro': 'deepseek-v4-pro',
+    'qwen4-max': 'qwen4-max',
+    'glm-5.4': 'glm-5.4',
+    'kimi-k3.1-pro': 'kimi-k3.1-pro',
+    'minimax-m4': 'minimax-m4',
   },
   credentialFields: [
     {

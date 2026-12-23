@@ -16,14 +16,18 @@ export const doubaoConfig: BuiltinProviderConfig = {
   enabled: true,
   description: 'Doubao (豆包) - ByteDance AI assistant with daily campaign check-in (+200 credits/day)',
   supportedModels: [
+    'doubao-seed-2.2-turbo',
+    'doubao-seed-evolving',
     'doubao-seed-2.1-pro',
     'doubao-seed-2.1-turbo',
-    'doubao-seed-code',
+    'doubao-seed-2.1-lite',
   ],
   modelMappings: {
+    'doubao-seed-2.2-turbo': 'doubao-seed-2.2-turbo',
+    'doubao-seed-evolving': 'doubao-seed-evolving',
     'doubao-seed-2.1-pro': 'doubao-seed-2.1-pro',
     'doubao-seed-2.1-turbo': 'doubao-seed-2.1-turbo',
-    'doubao-seed-code': 'doubao-seed-code',
+    'doubao-seed-2.1-lite': 'doubao-seed-2.1-lite',
   },
   credentialFields: [
     {

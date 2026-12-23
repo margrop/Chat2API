@@ -12,7 +12,10 @@
 
 | 显示名称 | 实际模型 ID |
 | --- | --- |
-| Kimi-K2.6 | kimi-k2.6 |
+| Kimi-K3.2-Flash | kimi-k3.2-flash |
+| Kimi-K3.1-Pro | kimi-k3.1-pro |
+| Kimi-K3.1-Pro-Highspeed | kimi-k3.1-pro-highspeed |
+| Kimi-K3 | kimi-k3 |
 
 ## 适配状态
 

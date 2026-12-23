@@ -141,23 +141,22 @@ function extractQuery(messages: PerplexityMessage[]): string {
 function mapModel(model: string): string {
   const directMappings: Record<string, string> = {
     'Auto': 'turbo',
+    'Best': 'turbo',
     'Turbo': 'turbo',
     'PPLX-Pro': 'pplx_pro',
     'GPT-6.2-Sol': 'gpt62sol',
-    'GPT-6.2-Astra': 'gpt62astra',
+    'GPT-6.3-Astra': 'gpt63astra',
+    'Gemini-Helium': 'geminihelium',
     'Gemini-4-Neon': 'gemini4neon',
-    'Gemini-4-Carbon': 'gemini4carbon',
+    'Claude-Sonnet-5.6': 'claude56sonnet',
     'Claude-Sonnet-5.5': 'claude55sonnet',
+    'Claude-Opus-5.6': 'claude56opus',
     'Claude-Opus-5.5': 'claude55opus',
     'Claude-Fable-5.2': 'claude52fable',
     'Kimi-K3': 'kimik3',
     'GLM-5.3': 'glm53',
     'Grok-4.7': 'grok47',
-    'GPT-5': 'gpt5',
-    'Gemini-2.5-Pro': 'gemini25pro',
-    'Claude-Sonnet-4': 'claude4sonnet',
-    'Claude-Opus-4': 'claude4opus',
-    'Nemotron': 'nemotron',
+    'Nemotron-3.5-Super-VL': 'nemotron35supervl',
   }
 
   if (directMappings[model]) {
@@ -165,30 +164,24 @@ function mapModel(model: string): string {
   }
 
   const modelLower = model.toLowerCase()
-  
-  const legacyMappings: Record<string, string> = {
-    'gpt-5': 'gpt5',
-    'gemini-2.5-pro': 'gemini25pro',
-    'claude-sonnet-4': 'claude4sonnet',
-    'claude-opus-4': 'claude4opus',
-    'nemotron': 'nemotron',
-  }
-  
-  if (legacyMappings[modelLower]) {
-    return legacyMappings[modelLower]
-  }
-  
-  if (modelLower.includes('turbo')) return 'turbo'
-  if (modelLower.includes('gpt5') || modelLower.includes('gpt-5')) return 'gpt5'
+
+  if (modelLower.includes('turbo') || modelLower === 'auto' || modelLower === 'best') return 'turbo'
+  if (modelLower.includes('gpt-6.3') || modelLower.includes('gpt63')) return 'gpt63astra'
+  if (modelLower.includes('gpt-6.2') || modelLower.includes('gpt62') || modelLower.includes('gpt')) return 'gpt62sol'
   if (modelLower.includes('pplx')) return 'pplx_pro'
-  if (modelLower.includes('gemini')) return 'gemini25pro'
+  if (modelLower.includes('helium')) return 'geminihelium'
+  if (modelLower.includes('gemini')) return 'gemini4neon'
   if (modelLower.includes('claude')) {
-    if (modelLower.includes('opus')) return 'claude4opus'
-    if (modelLower.includes('sonnet')) return 'claude4sonnet'
-    return 'claude4sonnet'
+    if (modelLower.includes('fable')) return 'claude52fable'
+    if (modelLower.includes('opus')) return modelLower.includes('5.5') ? 'claude55opus' : 'claude56opus'
+    if (modelLower.includes('sonnet')) return modelLower.includes('5.5') ? 'claude55sonnet' : 'claude56sonnet'
+    return 'claude56sonnet'
   }
-  if (modelLower.includes('nemotron')) return 'nemotron'
-  
+  if (modelLower.includes('kimi')) return 'kimik3'
+  if (modelLower.includes('glm')) return 'glm53'
+  if (modelLower.includes('grok')) return 'grok47'
+  if (modelLower.includes('nemotron')) return 'nemotron35supervl'
+
   return 'turbo'
 }
 

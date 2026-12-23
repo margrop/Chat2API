@@ -14,16 +14,12 @@ export const longcatConfig: BuiltinProviderConfig = {
   enabled: true,
   description: 'Meituan LongCat - High-speed OpenAI-compatible inference API with daily free token quota',
   supportedModels: [
-    'LongCat-Flash-Chat',
-    'LongCat-Flash-Thinking',
-    'LongCat-Flash-Thinking-2601',
-    'LongCat-Flash-Lite',
+    'LongCat-2.6-Flash-Preview',
+    'LongCat-2.5',
   ],
   modelMappings: {
-    'LongCat-Flash-Chat': 'LongCat-Flash-Chat',
-    'LongCat-Flash-Thinking': 'LongCat-Flash-Thinking',
-    'LongCat-Flash-Thinking-2601': 'LongCat-Flash-Thinking-2601',
-    'LongCat-Flash-Lite': 'LongCat-Flash-Lite',
+    'LongCat-2.6-Flash-Preview': 'LongCat-2.6-Flash-Preview',
+    'LongCat-2.5': 'LongCat-2.5',
   },
   credentialFields: [
     {

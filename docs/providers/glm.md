@@ -12,7 +12,11 @@
 
 | 显示名称 | 实际模型 ID |
 | --- | --- |
-| GLM-5.1 | glm-5.1 |
+| GLM-5.4 | glm-5.4 |
+| GLM-5.3-Flash | glm-5.3-flash |
+| GLM-5.3-FlashX | glm-5.3-flashx |
+| GLM-5.3 | glm-5.3 |
+| GLM-5.2 | glm-5.2 |
 
 ## 适配状态
 

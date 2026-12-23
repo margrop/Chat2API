@@ -31,18 +31,20 @@ export const glmConfig: BuiltinProviderConfig = {
     'X-Lang': 'zh',
   },
   enabled: true,
-  description: 'Zhipu Qingyan AI assistant, supports GLM-5.4 flagship model, deep thinking and video generation',
+  description: 'Zhipu Qingyan AI assistant, supports GLM-5.4 flagship, GLM-5.3-Flash multimodal, and deep thinking',
   supportedModels: [
     'GLM-5.4',
+    'GLM-5.3-Flash',
+    'GLM-5.3-FlashX',
     'GLM-5.3',
     'GLM-5.2',
-    'GLM-5.1',
   ],
   modelMappings: {
     'GLM-5.4': 'glm-5.4',
+    'GLM-5.3-Flash': 'glm-5.3-flash',
+    'GLM-5.3-FlashX': 'glm-5.3-flashx',
     'GLM-5.3': 'glm-5.3',
     'GLM-5.2': 'glm-5.2',
-    'GLM-5.1': 'glm-5.1',
   },
   credentialFields: [
     {
