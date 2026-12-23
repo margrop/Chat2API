@@ -5,19 +5,19 @@ import { readFileSync } from 'node:fs'
 test('app check update delegates to UpdaterManager instead of GitHub REST version check', () => {
   const handlers = readFileSync('src/main/ipc/handlers.ts', 'utf8')
   const checkHandler = handlers.slice(
-    handlers.indexOf('ipcMain.handle(IpcChannels.APP_CHECK_UPDATE'),
-    handlers.indexOf('ipcMain.handle(IpcChannels.APP_DOWNLOAD_UPDATE'),
+    handlers.indexOf('registerHandle(IpcChannels.APP_CHECK_UPDATE'),
+    handlers.indexOf('registerHandle(IpcChannels.APP_DOWNLOAD_UPDATE'),
   )
 
-  assert.match(checkHandler, /updaterManager\.checkForUpdates\(\)/)
-  assert.match(checkHandler, /updaterManager\.getStatus\(\)/)
+  assert.match(checkHandler, /(?:updaterManager|options\.updater)\.checkForUpdates\(\)/)
+  assert.match(checkHandler, /(?:updaterManager|options\.updater)\.getStatus\(\)/)
   assert.doesNotMatch(checkHandler, /api\.github\.com\/repos/)
   assert.doesNotMatch(checkHandler, /compareVersions/)
   assert.doesNotMatch(checkHandler, /releaseUrl/)
 })
 
 test('preload and renderer types expose updater status for checkUpdate', () => {
-  const preload = readFileSync('src/preload/index.ts', 'utf8')
+  const preload = readFileSync('src/shared/bridgeFactory.ts', 'utf8')
   const electronTypes = readFileSync('src/renderer/src/types/electron.d.ts', 'utf8')
 
   assert.match(preload, /checkUpdate:\s*\(\): Promise<UpdateStatus>/)

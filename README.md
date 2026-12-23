@@ -111,7 +111,34 @@ npm run build:mac          # Build for macOS (dmg, zip)
 npm run build:win          # Build for Windows (nsis)
 npm run build:linux        # Build for Linux (AppImage, deb)
 npm run build:all          # Build for all platforms
+npm run build:web          # Build standalone Web / Docker server + shared UI
+npm run start:web          # Run standalone Web server locally
 ```
+
+### Docker Web Deployment
+
+Chat2API also ships a Docker Web edition built from the exact same frontend and backend codebase (single port `8080` serves both the Web management UI and the OpenAI-compatible `/v1` API):
+
+```bash
+# Quick start with Docker Compose
+CHAT2API_WEB_PASSWORD=your-strong-password docker compose up -d
+
+# Or run the prebuilt multi-arch image directly
+docker run -d \
+  --name chat2api \
+  -p 8080:8080 \
+  -v $(pwd)/data:/data \
+  -e CHAT2API_WEB_PASSWORD=your-strong-password \
+  ghcr.io/margrop/chat2api:latest
+```
+
+| Environment Variable | Default | Description |
+| --- | --- | --- |
+| `CHAT2API_PORT` | `8080` | HTTP port for both Web UI and `/v1` OpenAI proxy |
+| `CHAT2API_DATA_DIR` | `/data` | Persistent storage directory for accounts, config, and logs |
+| `CHAT2API_WEB_PASSWORD` | *(empty)* | Optional password protecting the Web management UI (recommended outside localhost) |
+| `CHAT2API_ENCRYPTION_KEY` | *(empty)* | Optional AES-256-GCM key to encrypt `/data/data.json` at rest |
+| `CHAT2API_PROXY_AUTO_START` | `true` | Automatically start the `/v1` proxy service on container startup |
 
 ## 📖 Usage
 

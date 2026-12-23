@@ -153,6 +153,19 @@ async function runHttpE2E() {
   }
 }
 
+async function runWebE2E() {
+  const entry = path.join(TESTS_DIR, 'e2e', 'web-server.e2e.test.ts')
+  const tmpDir = makeTempDir('e2e-web')
+  try {
+    const esbuild = getEsbuild()
+    const bundled = await bundleTsTest(esbuild, entry, tmpDir, { mockElectron: true })
+    console.log('[test-runner] Running P0 Web / Docker Server E2E tests...')
+    return runCommand(process.execPath, ['--test', bundled])
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+}
+
 function runElectronE2E() {
   const entry = path.join(TESTS_DIR, 'e2e', 'electron-app.e2e.mjs')
   const mainBuilt = path.join(ROOT_DIR, 'out', 'main', 'index.js')
@@ -176,10 +189,15 @@ async function main() {
     exitCode = await runUnitTests()
   } else if (mode === 'e2e:http') {
     exitCode = await runHttpE2E()
+  } else if (mode === 'e2e:web') {
+    exitCode = await runWebE2E()
   } else if (mode === 'e2e:electron') {
     exitCode = runElectronE2E()
   } else if (mode === 'e2e') {
     exitCode = await runHttpE2E()
+    if (exitCode === 0) {
+      exitCode = await runWebE2E()
+    }
     if (exitCode === 0) {
       exitCode = runElectronE2E()
     }

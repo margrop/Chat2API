@@ -8,6 +8,7 @@ const DEFAULT_SCAN_ROOTS = [
   'src/main',
   'src/preload',
   'src/shared',
+  'src/web',
 ]
 
 const SKIP_DIRS = new Set([
