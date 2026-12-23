@@ -48,24 +48,24 @@
 
 ## 🤖 支持的服务商
 
-| 服务商           | 认证类型          | OAuth | 模型                                                                                                                                                                                                                                            |
-| ------------- | ------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| DeepSeek      | User Token    | 是     | deepseek-v4.1-flash, deepseek-v4-pro, deepseek-v4-flash                                                                                                                                                                                                            |
-| GLM           | Refresh Token | 是     | GLM-5.4, GLM-5.3, GLM-5.2, GLM-5.1                                                                                                                                                                                                                                       |
-| Kimi          | JWT Token     | 是     | Kimi-K3.1-Pro, Kimi-K3.1-Pro-Highspeed, Kimi-K3, Kimi-K2.7-Code, Kimi-K2.6                                                                                                                                                                                                                                     |
-| MiniMax       | JWT Token     | 是     | DeepSeek-Flash, MiniMax-M4, MiniMax-M3.1-Flash, MiniMax-M3, MiniMax-M2.7                                                                                                                                                                                                                                  |
-| Mimo          | Cookie        | 是     | MiMo-V2.6-Pro, MiMo-V2.6, MiMo-V2.5-Pro, MiMo-V2.5, MiMo-V2-Flash                                                                                                                                                                                                       |
-| Perplexity    | Cookie        | 是     | Auto                                                                                                                                                                                                                                         |
-| Qwen (国内版)    | SSO Ticket    | 是     | Qwen4-Max, Qwen4-35B-A3B, Qwen3.8-Omni-Flash, Qwen3.7-Max, Qwen3.6, Qwen3.5-Flash, Qwen3-Max, Qwen3-Max-Thinking-Preview, Qwen3-Coder                                                                                                                                                       |
-| Qwen AI (国际版) | JWT Token     | 是     | Qwen4-Max, Qwen4-35B-A3B, Qwen3.8-Omni-Flash, Qwen3.7-Max, Qwen3.6-Plus, Qwen3.6-35B-A3B, Qwen3.6-27B, Qwen3-Coder                                                                                                                                                                         |
-| Z.ai          | JWT Token     | 是     | 受前端验证码风控限制，暂不可用                                                                                                                                                                                                                              |
-| ModelScope 魔搭 | API Token     | 手动   | Qwen/Qwen3-235B-A22B, Qwen/Qwen3-32B, Qwen/Qwen3-Coder-480B-A35B-Instruct, deepseek-ai/DeepSeek-V3.2, deepseek-ai/DeepSeek-R1-0528, ZhipuAI/GLM-4.7（支持每日魔搭币刷新） |
-| LongCat 美团   | API Key       | 手动   | LongCat-Flash-Chat, LongCat-Flash-Thinking, LongCat-Flash-Thinking-2601, LongCat-Flash-Lite（支持每日免费额度查询） |
-| QuWork        | Token         | 手动   | deepseek-v3.2, qwen3-max, glm-4.7, kimi-k2.5（支持每日自动签到 + Token 自动续期） |
-| WorkBuddy     | JWT Token     | 手动   | deepseek-v3.2, glm-4.7, kimi-k2.5, minimax-m2.7, hunyuan-turbos（支持每日自动签到 + JWT 自动续期） |
-| Trae 国内版    | JWT Token     | 手动   | Doubao-Seed-Code, Doubao-Seed-2.1-Pro, Doubao-Seed-2.1-Turbo, DeepSeek-V4-Pro, DeepSeek-V4-Flash, GLM-5.3, Kimi-K3.1-Pro, MiniMax-M3（支持每日积分签到） |
-| Qoder         | PAT / Token   | 手动   | qoder-auto, qwen3-coder-plus, deepseek-v3.2（支持 PAT 自动换票与每日活动签到，10:00 UTC+8 刷新） |
-| 豆包 Doubao    | Cookie        | 手动   | doubao-seed-2.1-pro, doubao-seed-2.1-turbo, doubao-seed-code（支持每日体验额度签到 +200/天） |
+| 服务商           | 认证类型      | OAuth | 模型 |
+| ---------------- | ------------- | ----- | ---- |
+| DeepSeek         | User Token    | 是    | deepseek-v4.1-flash, deepseek-v4-pro |
+| GLM              | Refresh Token | 是    | GLM-5.4, GLM-5.3-Flash, GLM-5.3-FlashX, GLM-5.3, GLM-5.2 |
+| Kimi             | JWT Token     | 是    | Kimi-K3.2-Flash, Kimi-K3.1-Pro, Kimi-K3.1-Pro-Highspeed, Kimi-K3 |
+| MiniMax          | JWT Token     | 是    | DeepSeek-Flash, MiniMax-M4, MiniMax-M4-Highspeed, MiniMax-M3.1-Flash, MiniMax-M3 |
+| Mimo             | Cookie        | 是    | MiMo-V2.6-Pro, MiMo-V2.6-Flash, MiMo-V2.6-Pro-Ultraspeed |
+| Perplexity       | Cookie        | 是    | Auto |
+| Qwen (国内版)    | SSO Ticket    | 是    | Qwen4-Max, Qwen4-35B-A3B, Qwen3.8-Max, Qwen3.8-Flash, Qwen3.8-Omni-Flash, Qwen3.7-Max, Qwen3.6 |
+| Qwen AI (国际版) | JWT Token     | 是    | Qwen4-Max, Qwen4-35B-A3B, Qwen3.8-Max, Qwen3.8-Flash, Qwen3.8-Omni-Flash, Qwen3.8-27B, Qwen3.7-Max, Qwen3.6-Plus |
+| Z.ai             | JWT Token     | 是    | 受前端验证码风控限制，暂不可用 |
+| ModelScope 魔搭  | API Token     | 手动  | deepseek-ai/DeepSeek-V4.1-Flash, deepseek-ai/DeepSeek-V4-Pro, Qwen/Qwen3.8-Flash-Next, Qwen/Qwen3.8-27B, Qwen/Qwen3.5-397B-A17B, ZhipuAI/GLM-5.2, MiniMax/MiniMax-M3（支持每日魔搭币刷新） |
+| LongCat 美团     | API Key       | 手动  | LongCat-2.6-Flash-Preview, LongCat-2.5（支持每日免费额度查询） |
+| QuWork           | Token         | 手动  | deepseek-v4.1-flash, deepseek-v4-pro, qwen4-max, glm-5.4, kimi-k3.1-pro, minimax-m4（支持每日自动签到 + Token 自动续期） |
+| WorkBuddy        | JWT Token     | 手动  | hy4, hy4-flash, deepseek-v4.1-flash-1214, deepseek-v4-pro, glm-5.4, glm-5.3-flash, kimi-k3.1-pro, kimi-k3, minimax-m4, minimax-m3.1-flash（支持每日自动签到 + JWT 自动续期） |
+| Trae 国内版      | JWT Token     | 手动  | Doubao-Seed-Evolving, Doubao-Seed-2.1-Pro, Doubao-Seed-2.1-Turbo, DeepSeek-V4.1-Flash, DeepSeek-V4-Pro, Qwen-4-Max, GLM-5.3, GLM-5.3-Flash, Kimi-K3.1-Pro-highspeed, Kimi-K3, MiniMax-M3（支持每日积分签到） |
+| Qoder            | PAT / Token   | 手动  | qoder-auto, Qwen4-Max, Qwen3.8-Max, Qwen3.8-Flash, DeepSeek-V4-Pro, DeepSeek-Flash, GLM-5.3, GLM-5.3-Flash, Kimi-K3.1-Pro, MiniMax-M3.1-Flash（支持 PAT 自动换票与每日活动签到，10:00 UTC+8 刷新） |
+| 豆包 Doubao      | Cookie        | 手动  | doubao-seed-2.2-turbo, doubao-seed-evolving, doubao-seed-2.1-pro, doubao-seed-2.1-turbo, doubao-seed-2.1-lite（支持每日体验额度签到 +200/天） |
 
 供应商适配说明和手动添加模型教程见 [docs/providers](docs/providers/README.md)。
 

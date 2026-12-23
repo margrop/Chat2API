@@ -29,10 +29,11 @@ export function resolveDeepSeekChatOptions(
   }
 }
 
-export type KimiScenario = 'SCENARIO_K2D5' | 'SCENARIO_K2D6' | 'SCENARIO_K2D7' | 'SCENARIO_K3' | 'SCENARIO_K3D1'
+export type KimiScenario = 'SCENARIO_K2D5' | 'SCENARIO_K2D6' | 'SCENARIO_K2D7' | 'SCENARIO_K3' | 'SCENARIO_K3D1' | 'SCENARIO_K3D2'
 
 export function resolveKimiScenario(model: string): KimiScenario {
   const normalized = model.toLowerCase()
+  if (normalized.includes('k3.2')) return 'SCENARIO_K3D2'
   if (normalized.includes('k3.1')) return 'SCENARIO_K3D1'
   if (normalized.includes('k3')) return 'SCENARIO_K3'
   if (normalized.includes('k2.7')) return 'SCENARIO_K2D7'

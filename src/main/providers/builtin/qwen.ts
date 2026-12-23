@@ -18,24 +18,20 @@ export const qwenConfig: BuiltinProviderConfig = {
   supportedModels: [
     'Qwen4-Max',
     'Qwen4-35B-A3B',
+    'Qwen3.8-Max',
+    'Qwen3.8-Flash',
     'Qwen3.8-Omni-Flash',
     'Qwen3.7-Max',
     'Qwen3.6',
-    'Qwen3.5-Flash',
-    'Qwen3-Max',
-    'Qwen3-Max-Thinking-Preview',
-    'Qwen3-Coder',
   ],
   modelMappings: {
     'Qwen4-Max': 'Qwen4-Max',
     'Qwen4-35B-A3B': 'Qwen4-35B-A3B',
+    'Qwen3.8-Max': 'Qwen3.8-Max',
+    'Qwen3.8-Flash': 'Qwen3.8-Flash',
     'Qwen3.8-Omni-Flash': 'Qwen3.8-Omni-Flash',
     'Qwen3.7-Max': 'Qwen3.7-Max',
     'Qwen3.6': 'Qwen',
-    'Qwen3.5-Flash': 'Qwen3.5-Flash',
-    'Qwen3-Max': 'Qwen3-Max',
-    'Qwen3-Max-Thinking-Preview': 'Qwen3-Max-Thinking-Preview',
-    'Qwen3-Coder': 'Qwen3-Coder',
   },
   credentialFields: [
     {

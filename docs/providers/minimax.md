@@ -12,7 +12,11 @@
 
 | 显示名称 | 实际模型 ID |
 | --- | --- |
-| MiniMax-M2.7 | MiniMax-M2.7 |
+| DeepSeek-Flash | DeepSeek-Flash |
+| MiniMax-M4 | MiniMax-M4 |
+| MiniMax-M4-Highspeed | MiniMax-M4-Highspeed |
+| MiniMax-M3.1-Flash | MiniMax-M3.1-Flash |
+| MiniMax-M3 | MiniMax-M3 |
 
 ## 适配状态
 

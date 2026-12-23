@@ -48,24 +48,24 @@
 
 ## 🤖 Supported Providers
 
-| Provider         | Auth Type     | OAuth | Models                                                                                                                                                                                                                                          |
-| ---------------- | ------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| DeepSeek         | User Token    | Yes   | deepseek-v4.1-flash, deepseek-v4-pro, deepseek-v4-flash                                                                                                                                                                                                              |
-| GLM              | Refresh Token | Yes   | GLM-5.4, GLM-5.3, GLM-5.2, GLM-5.1                                                                                                                                                                                                                                         |
-| Kimi             | JWT Token     | Yes   | Kimi-K3.1-Pro, Kimi-K3.1-Pro-Highspeed, Kimi-K3, Kimi-K2.7-Code, Kimi-K2.6                                                                                                                                                                                                                                       |
-| MiniMax          | JWT Token     | Yes   | DeepSeek-Flash, MiniMax-M4, MiniMax-M3.1-Flash, MiniMax-M3, MiniMax-M2.7                                                                                                                                                                                                                                    |
-| Mimo             | Cookie        | Yes   | MiMo-V2.6-Pro, MiMo-V2.6, MiMo-V2.5-Pro, MiMo-V2.5, MiMo-V2-Flash                                                                                                                                                                                                         |
-| Perplexity       | Cookie        | Yes   | Auto                                                                                                                                                                                                                                           |
-| Qwen (CN)        | SSO Ticket    | Yes   | Qwen4-Max, Qwen4-35B-A3B, Qwen3.8-Omni-Flash, Qwen3.7-Max, Qwen3.6, Qwen3.5-Flash, Qwen3-Max, Qwen3-Max-Thinking-Preview, Qwen3-Coder                                                                                                                                                         |
-| Qwen AI (Global) | JWT Token     | Yes   | Qwen4-Max, Qwen4-35B-A3B, Qwen3.8-Omni-Flash, Qwen3.7-Max, Qwen3.6-Plus, Qwen3.6-35B-A3B, Qwen3.6-27B, Qwen3-Coder                                                                                                                                                                           |
-| Z.ai             | JWT Token     | Yes   | Temporarily unavailable due to frontend captcha risk control                                                                                                                                                                                    |
-| ModelScope       | API Token     | Manual | Qwen/Qwen3-235B-A22B, Qwen/Qwen3-32B, Qwen/Qwen3-Coder-480B-A35B-Instruct, deepseek-ai/DeepSeek-V3.2, deepseek-ai/DeepSeek-R1-0528, ZhipuAI/GLM-4.7 (Auto Check-in: Magicubes refresh) |
-| LongCat          | API Key       | Manual | LongCat-Flash-Chat, LongCat-Flash-Thinking, LongCat-Flash-Thinking-2601, LongCat-Flash-Lite (Auto Check-in: Quota check) |
-| QuWork           | Token         | Manual | deepseek-v3.2, qwen3-max, glm-4.7, kimi-k2.5 (Auto Check-in + Token Refresh) |
-| WorkBuddy        | JWT Token     | Manual | deepseek-v3.2, glm-4.7, kimi-k2.5, minimax-m2.7, hunyuan-turbos (Auto Check-in + JWT Refresh) |
-| Trae             | JWT Token     | Manual | Doubao-Seed-Code, Doubao-Seed-2.1-Pro, Doubao-Seed-2.1-Turbo, DeepSeek-V4-Pro, DeepSeek-V4-Flash, GLM-5.3, Kimi-K3.1-Pro, MiniMax-M3 (Auto Check-in) |
-| Qoder            | PAT / Token   | Manual | qoder-auto, qwen3-coder-plus, deepseek-v3.2 (Auto Check-in, 10:00 UTC+8 reset) |
-| Doubao           | Cookie        | Manual | doubao-seed-2.1-pro, doubao-seed-2.1-turbo, doubao-seed-code (Auto Check-in +200 credits/day) |
+| Provider         | Auth Type     | OAuth  | Models |
+| ---------------- | ------------- | ------ | ------ |
+| DeepSeek         | User Token    | Yes    | deepseek-v4.1-flash, deepseek-v4-pro |
+| GLM              | Refresh Token | Yes    | GLM-5.4, GLM-5.3-Flash, GLM-5.3-FlashX, GLM-5.3, GLM-5.2 |
+| Kimi             | JWT Token     | Yes    | Kimi-K3.2-Flash, Kimi-K3.1-Pro, Kimi-K3.1-Pro-Highspeed, Kimi-K3 |
+| MiniMax          | JWT Token     | Yes    | DeepSeek-Flash, MiniMax-M4, MiniMax-M4-Highspeed, MiniMax-M3.1-Flash, MiniMax-M3 |
+| Mimo             | Cookie        | Yes    | MiMo-V2.6-Pro, MiMo-V2.6-Flash, MiMo-V2.6-Pro-Ultraspeed |
+| Perplexity       | Cookie        | Yes    | Auto |
+| Qwen (CN)        | SSO Ticket    | Yes    | Qwen4-Max, Qwen4-35B-A3B, Qwen3.8-Max, Qwen3.8-Flash, Qwen3.8-Omni-Flash, Qwen3.7-Max, Qwen3.6 |
+| Qwen AI (Global) | JWT Token     | Yes    | Qwen4-Max, Qwen4-35B-A3B, Qwen3.8-Max, Qwen3.8-Flash, Qwen3.8-Omni-Flash, Qwen3.8-27B, Qwen3.7-Max, Qwen3.6-Plus |
+| Z.ai             | JWT Token     | Yes    | Temporarily unavailable due to frontend captcha risk control |
+| ModelScope       | API Token     | Manual | deepseek-ai/DeepSeek-V4.1-Flash, deepseek-ai/DeepSeek-V4-Pro, Qwen/Qwen3.8-Flash-Next, Qwen/Qwen3.8-27B, Qwen/Qwen3.5-397B-A17B, ZhipuAI/GLM-5.2, MiniMax/MiniMax-M3 (Auto Check-in: Magicubes refresh) |
+| LongCat          | API Key       | Manual | LongCat-2.6-Flash-Preview, LongCat-2.5 (Auto Check-in: Quota check) |
+| QuWork           | Token         | Manual | deepseek-v4.1-flash, deepseek-v4-pro, qwen4-max, glm-5.4, kimi-k3.1-pro, minimax-m4 (Auto Check-in + Token Refresh) |
+| WorkBuddy        | JWT Token     | Manual | hy4, hy4-flash, deepseek-v4.1-flash-1214, deepseek-v4-pro, glm-5.4, glm-5.3-flash, kimi-k3.1-pro, kimi-k3, minimax-m4, minimax-m3.1-flash (Auto Check-in + JWT Refresh) |
+| Trae             | JWT Token     | Manual | Doubao-Seed-Evolving, Doubao-Seed-2.1-Pro, Doubao-Seed-2.1-Turbo, DeepSeek-V4.1-Flash, DeepSeek-V4-Pro, Qwen-4-Max, GLM-5.3, GLM-5.3-Flash, Kimi-K3.1-Pro-highspeed, Kimi-K3, MiniMax-M3 (Auto Check-in) |
+| Qoder            | PAT / Token   | Manual | qoder-auto, Qwen4-Max, Qwen3.8-Max, Qwen3.8-Flash, DeepSeek-V4-Pro, DeepSeek-Flash, GLM-5.3, GLM-5.3-Flash, Kimi-K3.1-Pro, MiniMax-M3.1-Flash (Auto Check-in, 10:00 UTC+8 reset) |
+| Doubao           | Cookie        | Manual | doubao-seed-2.2-turbo, doubao-seed-evolving, doubao-seed-2.1-pro, doubao-seed-2.1-turbo, doubao-seed-2.1-lite (Auto Check-in +200 credits/day) |
 
 Provider adaptation notes and manual model-addition guides are in [docs/providers](docs/providers/README.md).
 

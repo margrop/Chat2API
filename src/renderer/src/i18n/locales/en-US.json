@@ -248,8 +248,7 @@
     "userTokenHelp": "Authentication Token from DeepSeek web version, found in browser DevTools Application -> Local Storage -> userToken",
     "models": {
       "deepseek-v4.1-flash": "DeepSeek V4.1 Flash",
-      "deepseek-v4-pro": "DeepSeek V4 Pro",
-      "deepseek-v4-flash": "DeepSeek V4 Flash"
+      "deepseek-v4-pro": "DeepSeek V4 Pro"
     }
   },
   "glm": {
@@ -300,13 +299,11 @@
     "models": {
       "Qwen4-Max": "Qwen4-Max",
       "Qwen4-35B-A3B": "Qwen4-35B-A3B",
+      "Qwen3.8-Max": "Qwen3.8-Max",
+      "Qwen3.8-Flash": "Qwen3.8-Flash",
       "Qwen3.8-Omni-Flash": "Qwen3.8-Omni-Flash",
       "Qwen3.7-Max": "Qwen3.7-Max",
-      "Qwen3.6": "Qwen",
-      "Qwen3.5-Flash": "Qwen3.5-Flash",
-      "Qwen3-Max": "Qwen3-Max",
-      "Qwen3-Max-Thinking-Preview": "Qwen3-Max-Thinking-Preview",
-      "Qwen3-Coder": "Qwen3-Coder"
+      "Qwen3.6": "Qwen"
     }
   },
   "qwen-ai": {

@@ -13,6 +13,13 @@ import { perplexityConfig } from '../../src/main/providers/builtin/perplexity.ts
 import { qwenConfig } from '../../src/main/providers/builtin/qwen.ts'
 import { qwenAiConfig } from '../../src/main/providers/builtin/qwen-ai.ts'
 import { zaiConfig } from '../../src/main/providers/builtin/zai.ts'
+import { longcatConfig } from '../../src/main/providers/builtin/longcat.ts'
+import { doubaoConfig } from '../../src/main/providers/builtin/doubao.ts'
+import { traeConfig } from '../../src/main/providers/builtin/trae.ts'
+import { modelscopeConfig } from '../../src/main/providers/builtin/modelscope.ts'
+import { qoderConfig } from '../../src/main/providers/builtin/qoder.ts'
+import { workbuddyConfig } from '../../src/main/providers/builtin/workbuddy.ts'
+import { quworkConfig } from '../../src/main/providers/builtin/quwork.ts'
 import {
   DEEPSEEK_PRIMARY_MODELS,
   DEFAULT_DEEPSEEK_MODEL_MAPPINGS,
@@ -31,12 +38,11 @@ import {
 const root = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 
 test('DeepSeek exposes two primary models and keeps feature aliases in default mappings', () => {
-  assert.deepEqual(DEEPSEEK_PRIMARY_MODELS, ['deepseek-v4.1-flash', 'deepseek-v4-pro', 'deepseek-v4-flash'])
+  assert.deepEqual(DEEPSEEK_PRIMARY_MODELS, ['deepseek-v4.1-flash', 'deepseek-v4-pro'])
   assert.deepEqual(deepseekConfig.supportedModels, DEEPSEEK_PRIMARY_MODELS)
   assert.deepEqual(deepseekConfig.modelMappings, {
     'deepseek-v4.1-flash': 'deepseek-v4.1-flash',
     'deepseek-v4-pro': 'deepseek-v4-pro',
-    'deepseek-v4-flash': 'deepseek-v4-flash',
   })
 
   assert.deepEqual(
@@ -80,16 +86,16 @@ test('DeepSeek persisted model overrides are migrated away from old built-in ali
         { displayName: 'deepseek-v4-flash-search', actualModelId: 'deepseek-v4-flash' },
         { displayName: 'DeepSeek-R1', actualModelId: 'deepseek-v4-flash' },
         { displayName: 'custom-deepseek-web', actualModelId: 'custom-upstream-model' },
-        { displayName: 'my-flash-alias', actualModelId: 'deepseek-v4-flash' },
+        { displayName: 'my-flash-alias', actualModelId: 'deepseek-v4.1-flash' },
       ],
-      excludedModels: ['DeepSeek-R1', 'deepseek-v4-flash'],
+      excludedModels: ['DeepSeek-R1', 'deepseek-v4-flash', 'deepseek-v4.1-flash'],
     }),
     {
       addedModels: [
         { displayName: 'custom-deepseek-web', actualModelId: 'custom-upstream-model' },
-        { displayName: 'my-flash-alias', actualModelId: 'deepseek-v4-flash' },
+        { displayName: 'my-flash-alias', actualModelId: 'deepseek-v4.1-flash' },
       ],
-      excludedModels: ['deepseek-v4-flash'],
+      excludedModels: ['deepseek-v4.1-flash'],
     },
   )
 
@@ -109,16 +115,13 @@ test('DeepSeek feature aliases are seeded as global model mappings', () => {
     'deepseek-v4.1-flash-think',
     'deepseek-v4.1-flash-search',
     'deepseek-v4.1-flash-think-search',
-    'deepseek-v4-flash-think',
-    'deepseek-v4-flash-search',
-    'deepseek-v4-flash-think-search',
     'deepseek-v4-pro-think',
     'deepseek-v4-pro-search',
     'deepseek-v4-pro-think-search',
   ])
-  assert.deepEqual(DEFAULT_DEEPSEEK_MODEL_MAPPINGS['deepseek-v4-flash-think'], {
-    requestModel: 'deepseek-v4-flash-think',
-    actualModel: 'deepseek-v4-flash',
+  assert.deepEqual(DEFAULT_DEEPSEEK_MODEL_MAPPINGS['deepseek-v4.1-flash-think'], {
+    requestModel: 'deepseek-v4.1-flash-think',
+    actualModel: 'deepseek-v4.1-flash',
     preferredProviderId: 'deepseek',
   })
   assert.deepEqual(DEFAULT_DEEPSEEK_MODEL_MAPPINGS['deepseek-v4-pro-search'], {
@@ -133,26 +136,31 @@ test('DeepSeek feature aliases are seeded as global model mappings', () => {
 })
 
 test('built-in model mappings are restored and cannot be replaced by custom config', () => {
-  assert.equal(isDefaultModelMapping('deepseek-v4-flash-search'), true)
+  assert.equal(isDefaultModelMapping('deepseek-v4.1-flash-search'), true)
+  assert.equal(isDefaultModelMapping('deepseek-v4-flash-search'), false)
   assert.equal(isDefaultModelMapping('deepseek-chat'), false)
 
   assert.deepEqual(
     normalizeModelMappingsWithDefaults({
-      'deepseek-v4-flash-search': {
-        requestModel: 'deepseek-v4-flash-search',
+      'deepseek-v4.1-flash-search': {
+        requestModel: 'deepseek-v4.1-flash-search',
         actualModel: 'tampered',
         preferredProviderId: 'custom',
       },
+      'deepseek-v4-flash-search': {
+        requestModel: 'deepseek-v4-flash-search',
+        actualModel: 'deepseek-v4-flash',
+      },
       'custom-alias': {
         requestModel: 'custom-alias',
-        actualModel: 'deepseek-v4-flash',
+        actualModel: 'deepseek-v4.1-flash',
       },
     }),
     {
       ...createDefaultModelMappings(),
       'custom-alias': {
         requestModel: 'custom-alias',
-        actualModel: 'deepseek-v4-flash',
+        actualModel: 'deepseek-v4.1-flash',
       },
     },
   )
@@ -160,8 +168,8 @@ test('built-in model mappings are restored and cannot be replaced by custom conf
 
 test('DeepSeek default model mapping seeding preserves editable replacement semantics', () => {
   const first = createDefaultModelMappings()
-  first['deepseek-v4-flash-search'].actualModel = 'mutated'
-  assert.equal(createDefaultModelMappings()['deepseek-v4-flash-search'].actualModel, 'deepseek-v4-flash')
+  first['deepseek-v4.1-flash-search'].actualModel = 'mutated'
+  assert.equal(createDefaultModelMappings()['deepseek-v4.1-flash-search'].actualModel, 'deepseek-v4.1-flash')
 
   const storeSource = readFileSync(
     join(root, 'src/main/store/store.ts'),
@@ -182,22 +190,24 @@ test('DeepSeek provider config uses Web 2.0 browser headers', () => {
 })
 
 test('GLM, Kimi, and MiniMax built-in default models match current web providers', () => {
-  assert.deepEqual(glmConfig.supportedModels, ['GLM-5.4', 'GLM-5.3', 'GLM-5.2', 'GLM-5.1'])
+  assert.deepEqual(glmConfig.supportedModels, ['GLM-5.4', 'GLM-5.3-Flash', 'GLM-5.3-FlashX', 'GLM-5.3', 'GLM-5.2'])
   assert.equal(glmConfig.modelMappings?.['GLM-5.4'], 'glm-5.4')
-  assert.equal(glmConfig.modelMappings?.['GLM-5.1'], 'glm-5.1')
+  assert.equal(glmConfig.modelMappings?.['GLM-5.3-Flash'], 'glm-5.3-flash')
+  assert.equal(glmConfig.modelMappings?.['GLM-5.1'], undefined)
 
-  assert.deepEqual(kimiConfig.supportedModels, ['Kimi-K3.1-Pro', 'Kimi-K3.1-Pro-Highspeed', 'Kimi-K3', 'Kimi-K2.7-Code', 'Kimi-K2.6'])
+  assert.deepEqual(kimiConfig.supportedModels, ['Kimi-K3.2-Flash', 'Kimi-K3.1-Pro', 'Kimi-K3.1-Pro-Highspeed', 'Kimi-K3'])
+  assert.equal(kimiConfig.modelMappings?.['Kimi-K3.2-Flash'], 'kimi-k3.2-flash')
   assert.equal(kimiConfig.modelMappings?.['Kimi-K3.1-Pro'], 'kimi-k3.1-pro')
-  assert.equal(kimiConfig.modelMappings?.['Kimi-K2.6'], 'kimi-k2.6')
+  assert.equal(kimiConfig.modelMappings?.['Kimi-K2.6'], undefined)
   assert.equal(kimiConfig.modelMappings?.['Kimi-K2.5'], undefined)
 
-  assert.deepEqual(minimaxConfig.supportedModels, ['DeepSeek-Flash', 'MiniMax-M4', 'MiniMax-M3.1-Flash', 'MiniMax-M3', 'MiniMax-M2.7'])
+  assert.deepEqual(minimaxConfig.supportedModels, ['DeepSeek-Flash', 'MiniMax-M4', 'MiniMax-M4-Highspeed', 'MiniMax-M3.1-Flash', 'MiniMax-M3'])
   assert.deepEqual(minimaxConfig.modelMappings, {
     'DeepSeek-Flash': 'DeepSeek-Flash',
     'MiniMax-M4': 'MiniMax-M4',
+    'MiniMax-M4-Highspeed': 'MiniMax-M4-Highspeed',
     'MiniMax-M3.1-Flash': 'MiniMax-M3.1-Flash',
     'MiniMax-M3': 'MiniMax-M3',
-    'MiniMax-M2.7': 'MiniMax-M2.7',
   })
 
   const minimaxAdapterSource = readFileSync(
@@ -209,9 +219,10 @@ test('GLM, Kimi, and MiniMax built-in default models match current web providers
   assert.doesNotMatch(minimaxAdapterSource, /MiniMax-M2\.5/)
 })
 
-test('Kimi K2.6 model mapping reaches the web chat request payload', () => {
-  assert.deepEqual(kimiConfig.supportedModels, ['Kimi-K3.1-Pro', 'Kimi-K3.1-Pro-Highspeed', 'Kimi-K3', 'Kimi-K2.7-Code', 'Kimi-K2.6'])
-  assert.equal(kimiConfig.modelMappings?.['Kimi-K2.6'], 'kimi-k2.6')
+test('Kimi K3.2 model mapping reaches the web chat request payload', () => {
+  assert.deepEqual(kimiConfig.supportedModels, ['Kimi-K3.2-Flash', 'Kimi-K3.1-Pro', 'Kimi-K3.1-Pro-Highspeed', 'Kimi-K3'])
+  assert.equal(kimiConfig.modelMappings?.['Kimi-K3.2-Flash'], 'kimi-k3.2-flash')
+  assert.equal(resolveKimiScenario('kimi-k3.2-flash'), 'SCENARIO_K3D2')
   assert.equal(resolveKimiScenario('kimi-k3.1-pro'), 'SCENARIO_K3D1')
   assert.equal(resolveKimiScenario('kimi-k3'), 'SCENARIO_K3')
   assert.equal(resolveKimiScenario('kimi-k2.7-code'), 'SCENARIO_K2D7')
@@ -266,24 +277,20 @@ test('domestic Qwen models match the web chat model ids captured from HAR', () =
   const expectedModels = [
     'Qwen4-Max',
     'Qwen4-35B-A3B',
+    'Qwen3.8-Max',
+    'Qwen3.8-Flash',
     'Qwen3.8-Omni-Flash',
     'Qwen3.7-Max',
     'Qwen3.6',
-    'Qwen3.5-Flash',
-    'Qwen3-Max',
-    'Qwen3-Max-Thinking-Preview',
-    'Qwen3-Coder',
   ]
   const expectedMappings = {
     'Qwen4-Max': 'Qwen4-Max',
     'Qwen4-35B-A3B': 'Qwen4-35B-A3B',
+    'Qwen3.8-Max': 'Qwen3.8-Max',
+    'Qwen3.8-Flash': 'Qwen3.8-Flash',
     'Qwen3.8-Omni-Flash': 'Qwen3.8-Omni-Flash',
     'Qwen3.7-Max': 'Qwen3.7-Max',
     'Qwen3.6': 'Qwen',
-    'Qwen3.5-Flash': 'Qwen3.5-Flash',
-    'Qwen3-Max': 'Qwen3-Max',
-    'Qwen3-Max-Thinking-Preview': 'Qwen3-Max-Thinking-Preview',
-    'Qwen3-Coder': 'Qwen3-Coder',
   }
 
   assert.deepEqual(qwenConfig.supportedModels, expectedModels)
@@ -294,7 +301,7 @@ test('domestic Qwen models match the web chat model ids captured from HAR', () =
   const en = JSON.parse(readFileSync(join(root, 'src/renderer/src/i18n/locales/en-US.json'), 'utf8'))
 
   assert.match(qwenAdapterSource, /'Qwen3\.6': 'Qwen'/)
-  assert.match(qwenAdapterSource, /'Qwen3-Coder': 'Qwen3-Coder'/)
+  assert.match(qwenAdapterSource, /'Qwen3\.8-Max': 'Qwen3\.8-Max'/)
   assert.doesNotMatch(qwenAdapterSource, /qwen3-coder-plus|tongyi-qwen3-max-model-agent|tongyi-qwen-plus-agent/)
   assert.deepEqual(zh.qwen.models, expectedMappings)
   assert.deepEqual(en.qwen.models, expectedMappings)
@@ -304,22 +311,22 @@ test('Qwen AI defaults keep only the filtered current web model set', () => {
   const expectedModels = [
     'Qwen4-Max',
     'Qwen4-35B-A3B',
+    'Qwen3.8-Max',
+    'Qwen3.8-Flash',
     'Qwen3.8-Omni-Flash',
+    'Qwen3.8-27B',
     'Qwen3.7-Max',
     'Qwen3.6-Plus',
-    'Qwen3.6-35B-A3B',
-    'Qwen3.6-27B',
-    'Qwen3-Coder',
   ]
   const expectedMappings = {
     'Qwen4-Max': 'qwen4-max',
     'Qwen4-35B-A3B': 'qwen4-35b-a3b',
+    'Qwen3.8-Max': 'qwen3.8-max',
+    'Qwen3.8-Flash': 'qwen3.8-flash',
     'Qwen3.8-Omni-Flash': 'qwen3.8-omni-flash',
+    'Qwen3.8-27B': 'qwen3.8-27b',
     'Qwen3.7-Max': 'qwen3.7-max',
     'Qwen3.6-Plus': 'qwen3.6-plus',
-    'Qwen3.6-35B-A3B': 'qwen3.6-35b-a3b',
-    'Qwen3.6-27B': 'qwen3.6-27b',
-    'Qwen3-Coder': 'qwen3-coder-plus',
   }
 
   assert.deepEqual(qwenAiConfig.supportedModels, expectedModels)
@@ -341,11 +348,11 @@ test('Qwen AI defaults keep only the filtered current web model set', () => {
   }
 
   const qwenAiAdapterSource = readFileSync(join(root, 'src/main/proxy/adapters/qwen-ai.ts'), 'utf8')
-  assert.match(qwenAiAdapterSource, /qwen:\s*'qwen3\.7-max'/)
-  assert.match(qwenAiAdapterSource, /qwen3:\s*'qwen3\.7-max'/)
+  assert.match(qwenAiAdapterSource, /qwen:\s*'qwen4-max'/)
+  assert.match(qwenAiAdapterSource, /qwen4:\s*'qwen4-max'/)
+  assert.match(qwenAiAdapterSource, /'qwen3\.8':\s*'qwen3\.8-max'/)
   assert.match(qwenAiAdapterSource, /'qwen3\.7':\s*'qwen3\.7-max'/)
   assert.match(qwenAiAdapterSource, /'qwen3\.6':\s*'qwen3\.6-plus'/)
-  assert.match(qwenAiAdapterSource, /'qwen3-coder':\s*'qwen3-coder-plus'/)
   assert.doesNotMatch(qwenAiAdapterSource, /'qwen3\.5':/)
   assert.doesNotMatch(qwenAiAdapterSource, /'qwen3-vl':/)
   assert.doesNotMatch(qwenAiAdapterSource, /'qwen3-omni':/)
@@ -355,23 +362,23 @@ test('Qwen AI defaults keep only the filtered current web model set', () => {
 test('Z.ai default models match the latest chat.z.ai HAR model ids', () => {
   const expectedModels = [
     'GLM-5.4',
+    'GLM-5.3-Flash',
+    'GLM-5.3-FlashX',
     'GLM-5.3',
     'GLM-5.2',
     'GLM-5.1',
     'GLM-5-Turbo',
     'GLM-5V-Turbo',
-    'GLM-5',
-    'GLM-4.7',
   ]
   const expectedMappings = {
     'GLM-5.4': 'GLM-5.4',
+    'GLM-5.3-Flash': 'GLM-5.3-Flash',
+    'GLM-5.3-FlashX': 'GLM-5.3-FlashX',
     'GLM-5.3': 'GLM-5.3',
     'GLM-5.2': 'GLM-5.2',
     'GLM-5.1': 'GLM-5.1',
     'GLM-5-Turbo': 'GLM-5-Turbo',
     'GLM-5V-Turbo': 'GLM-5v-Turbo',
-    'GLM-5': 'glm-5',
-    'GLM-4.7': 'glm-4.7',
   }
 
   assert.deepEqual(zaiConfig.supportedModels, expectedModels)
@@ -497,12 +504,10 @@ test('README Supported Providers model lists mirror current defaults with Perple
 })
 
 test('Mimo model names and conversation flow match Xiaomi AI Studio web requests', () => {
-  assert.deepEqual(mimoConfig.supportedModels, ['MiMo-V2.6-Pro', 'MiMo-V2.6', 'MiMo-V2.5-Pro', 'MiMo-V2.5', 'MiMo-V2-Flash'])
+  assert.deepEqual(mimoConfig.supportedModels, ['MiMo-V2.6-Pro', 'MiMo-V2.6-Flash', 'MiMo-V2.6-Pro-Ultraspeed'])
   assert.equal(mimoConfig.modelMappings?.['MiMo-V2.6-Pro'], 'mimo-v2.6-pro')
-  assert.equal(mimoConfig.modelMappings?.['MiMo-V2.6'], 'mimo-v2.6')
-  assert.equal(mimoConfig.modelMappings?.['MiMo-V2.5-Pro'], 'mimo-v2.5-pro')
-  assert.equal(mimoConfig.modelMappings?.['MiMo-V2.5'], 'mimo-v2.5')
-  assert.equal(mimoConfig.modelMappings?.['MiMo-V2-Flash'], 'mimo-v2-flash')
+  assert.equal(mimoConfig.modelMappings?.['MiMo-V2.6-Flash'], 'mimo-v2.6-flash')
+  assert.equal(mimoConfig.modelMappings?.['MiMo-V2.6-Pro-Ultraspeed'], 'mimo-v2.6-pro-ultraspeed')
 
   const forwarderSource = readFileSync(
     join(root, 'src/main/proxy/forwarder.ts'),
@@ -569,12 +574,10 @@ test('DeepSeek locale model labels only describe primary provider models', () =>
   assert.deepEqual(zhData.deepseek.models, {
     'deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
     'deepseek-v4-pro': 'DeepSeek V4 Pro',
-    'deepseek-v4-flash': 'DeepSeek V4 Flash',
   })
   assert.deepEqual(enData.deepseek.models, {
     'deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
     'deepseek-v4-pro': 'DeepSeek V4 Pro',
-    'deepseek-v4-flash': 'DeepSeek V4 Flash',
   })
   assert.equal('DeepSeek-R1' in zhData.deepseek.models, false)
   assert.equal('deepseek-reasoner' in enData.deepseek.models, false)
@@ -650,4 +653,45 @@ test('tool calling UI copy hides internal managed protocol ids', () => {
     const source = readFileSync(join(root, file), 'utf8')
     assert.doesNotMatch(source, /managed_xml/, file)
   }
+})
+
+test('LongCat, Doubao, Trae, ModelScope, Qoder, WorkBuddy, and QuWork expose updated 2026-12 models without retired entries', () => {
+  assert.deepEqual(longcatConfig.supportedModels, ['LongCat-2.6-Flash-Preview', 'LongCat-2.5'])
+  assert.equal(longcatConfig.modelMappings?.['LongCat-Flash-Chat'], undefined)
+
+  assert.deepEqual(doubaoConfig.supportedModels, [
+    'doubao-seed-2.2-turbo',
+    'doubao-seed-evolving',
+    'doubao-seed-2.1-pro',
+    'doubao-seed-2.1-turbo',
+    'doubao-seed-2.1-lite',
+  ])
+  assert.equal(doubaoConfig.modelMappings?.['doubao-seed-code'], undefined)
+
+  assert.ok(traeConfig.supportedModels?.includes('Doubao-Seed-Evolving'))
+  assert.ok(traeConfig.supportedModels?.includes('DeepSeek-V4.1-Flash'))
+  assert.ok(traeConfig.supportedModels?.includes('Qwen-4-Max'))
+  assert.equal(traeConfig.modelMappings?.['Doubao-Seed-Code'], undefined)
+  assert.equal(traeConfig.modelMappings?.['DeepSeek-V4-Flash'], undefined)
+
+  assert.ok(modelscopeConfig.supportedModels?.includes('deepseek-ai/DeepSeek-V4.1-Flash'))
+  assert.ok(modelscopeConfig.supportedModels?.includes('ZhipuAI/GLM-5.2'))
+  assert.equal(modelscopeConfig.modelMappings?.['deepseek-ai/DeepSeek-V3.2'], undefined)
+  assert.equal(modelscopeConfig.modelMappings?.['ZhipuAI/GLM-4.7'], undefined)
+
+  assert.ok(qoderConfig.supportedModels?.includes('qoder-auto'))
+  assert.ok(qoderConfig.supportedModels?.includes('Qwen4-Max'))
+  assert.equal(qoderConfig.modelMappings?.['qwen3-coder-plus'], undefined)
+  assert.equal(qoderConfig.modelMappings?.['deepseek-v3.2'], undefined)
+
+  assert.ok(workbuddyConfig.supportedModels?.includes('hy4'))
+  assert.ok(workbuddyConfig.supportedModels?.includes('hy4-flash'))
+  assert.ok(workbuddyConfig.supportedModels?.includes('minimax-m4'))
+  assert.equal(workbuddyConfig.modelMappings?.['minimax-m2.7'], undefined)
+  assert.equal(workbuddyConfig.modelMappings?.['hunyuan-turbos'], undefined)
+
+  assert.ok(quworkConfig.supportedModels?.includes('deepseek-v4.1-flash'))
+  assert.ok(quworkConfig.supportedModels?.includes('qwen4-max'))
+  assert.equal(quworkConfig.modelMappings?.['deepseek-v3.2'], undefined)
+  assert.equal(quworkConfig.modelMappings?.['qwen3-max'], undefined)
 })
