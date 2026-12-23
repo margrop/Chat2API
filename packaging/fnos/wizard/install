@@ -1,0 +1,26 @@
+[
+    {
+        "stepTitle": "使用说明",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "Chat2API 默认监听 8080 端口，同一端口同时提供 Web 管理面板（/）与 OpenAI 兼容 API（/v1）。\n\n配置与账号凭据保存在应用数据目录，升级或卸载重装不会丢失。"
+            }
+        ]
+    },
+    {
+        "stepTitle": "访问保护（可选）",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "如需为 Web 管理面板设置访问密码，请在下方填写（留空则无需密码，适合仅内网使用）。"
+            },
+            {
+                "type": "password",
+                "field": "wizard_web_password",
+                "label": "Web 管理面板密码（可选）",
+                "rules": []
+            }
+        ]
+    }
+]
