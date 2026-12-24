@@ -9,7 +9,7 @@ let cachedElectron: ElectronModule | null | undefined
  * Returns true when running inside the standalone Docker / Node Web server.
  */
 export function isWebRuntime(): boolean {
-  return process.env.CHAT2API_RUNTIME === 'web'
+  return process.env.QUOTA2API_RUNTIME === 'web'
 }
 
 /**
@@ -46,12 +46,12 @@ export function getElectronModule(): ElectronModule | null {
 
 /**
  * Resolves the persistent data directory.
- * Uses CHAT2API_DATA_DIR when set (e.g. /data in Docker), otherwise ~/.chat2api.
+ * Uses QUOTA2API_DATA_DIR when set (e.g. /data in Docker), otherwise ~/.quota2api.
  */
 export function getAppDataDir(): string {
-  const configured = process.env.CHAT2API_DATA_DIR?.trim()
+  const configured = process.env.QUOTA2API_DATA_DIR?.trim()
   if (configured) {
     return path.resolve(configured)
   }
-  return path.join(os.homedir(), '.chat2api')
+  return path.join(os.homedir(), '.quota2api')
 }

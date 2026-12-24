@@ -22,12 +22,12 @@ FROM node:20-alpine AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production \
-    CHAT2API_RUNTIME=web \
-    CHAT2API_HOST=0.0.0.0 \
-    CHAT2API_PORT=8080 \
-    CHAT2API_DATA_DIR=/data \
-    CHAT2API_STATIC_DIR=/app/out/renderer \
-    CHAT2API_PROXY_AUTO_START=true
+    QUOTA2API_RUNTIME=web \
+    QUOTA2API_HOST=0.0.0.0 \
+    QUOTA2API_PORT=8080 \
+    QUOTA2API_DATA_DIR=/data \
+    QUOTA2API_STATIC_DIR=/app/out/renderer \
+    QUOTA2API_PROXY_AUTO_START=true
 
 COPY --from=builder /app/out/web/server.cjs ./out/web/server.cjs
 COPY --from=builder /app/out/renderer ./out/renderer
@@ -44,6 +44,6 @@ EXPOSE 8080
 VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:' + (process.env.CHAT2API_PORT || 8080) + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.QUOTA2API_PORT || 8080) + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["node", "out/web/server.cjs"]

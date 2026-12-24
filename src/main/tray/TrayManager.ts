@@ -92,7 +92,7 @@ export class TrayManager {
     const icon = loadAppIcon()
 
     this.tray = new Tray(icon)
-    this.tray.setToolTip('Chat2API - AI Proxy Manager')
+    this.tray.setToolTip('Quota2API - AI Proxy Manager')
 
     this.setupEventHandlers()
     this.updateContextMenu()
@@ -204,7 +204,7 @@ export class TrayManager {
         click: () => this.openDashboard(),
       },
       {
-        label: isZh ? '退出 Chat2API' : 'Quit Chat2API',
+        label: isZh ? '退出 Quota2API' : 'Quit Quota2API',
         click: () => {
           this.destroy()
           ;(app as any).isQuitting = true

@@ -29,7 +29,7 @@ test('qnapVersion stays within QPKG_VER 10-character limit for SemVer and CalVer
 
 test('Synology, fnOS, QNAP, and npm packaging templates and icons are consistent', () => {
   const requiredFiles = [
-    'packaging/npm/bin/chat2api.js',
+    'packaging/npm/bin/quota2api.js',
     'packaging/npm/README.md',
     'packaging/docker/docker-container.sh',
     'packaging/synology/INFO',
@@ -51,29 +51,29 @@ test('Synology, fnOS, QNAP, and npm packaging templates and icons are consistent
     'packaging/fnos/cmd/install_callback',
     'packaging/qnap/qpkg.cfg',
     'packaging/qnap/package_routines',
-    'packaging/qnap/shared/chat2api.sh',
-    'packaging/qnap/icons/chat2api.gif',
-    'packaging/qnap/icons/chat2api_80.gif',
-    'packaging/qnap/icons/chat2api_gray.gif',
+    'packaging/qnap/shared/quota2api.sh',
+    'packaging/qnap/icons/quota2api.gif',
+    'packaging/qnap/icons/quota2api_80.gif',
+    'packaging/qnap/icons/quota2api_gray.gif',
   ]
   for (const rel of requiredFiles) {
     assert.ok(fs.existsSync(path.join(ROOT, rel)), `Missing packaging template file: ${rel}`)
   }
 
   const synoInfo = fs.readFileSync(path.join(ROOT, 'packaging/synology/INFO'), 'utf8')
-  assert.match(synoInfo, /^package="chat2api"/m)
+  assert.match(synoInfo, /^package="quota2api"/m)
   assert.match(synoInfo, /^adminport="8080"/m)
 
   const synoCompose = fs.readFileSync(path.join(ROOT, 'packaging/synology/package/compose/compose.yaml'), 'utf8')
-  assert.match(synoCompose, /ghcr\.io\/margrop\/chat2api:__IMAGE_TAG__/)
+  assert.match(synoCompose, /ghcr\.io\/margrop\/quota2api:__IMAGE_TAG__/)
   assert.match(synoCompose, /8080:8080/)
 
   const fnosManifest = fs.readFileSync(path.join(ROOT, 'packaging/fnos/manifest'), 'utf8')
-  assert.match(fnosManifest, /^appname\s*=\s*com\.margrop\.chat2api/m)
+  assert.match(fnosManifest, /^appname\s*=\s*com\.margrop\.quota2api/m)
   assert.match(fnosManifest, /^service_port\s*=\s*8080/m)
 
   const qpkgCfg = fs.readFileSync(path.join(ROOT, 'packaging/qnap/qpkg.cfg'), 'utf8')
-  assert.match(qpkgCfg, /^QPKG_NAME="chat2api"/m)
+  assert.match(qpkgCfg, /^QPKG_NAME="quota2api"/m)
   assert.match(qpkgCfg, /^QPKG_SERVICE_PORT="8080"/m)
-  assert.match(qpkgCfg, /^QPKG_SERVICE_PROGRAM="chat2api\.sh"/m)
+  assert.match(qpkgCfg, /^QPKG_SERVICE_PROGRAM="quota2api\.sh"/m)
 })

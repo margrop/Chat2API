@@ -186,7 +186,7 @@ export class ProxyServer {
 
     this.router.get('/', async (ctx) => {
       ctx.body = {
-        name: 'Chat2API Proxy',
+        name: 'Quota2API Proxy',
         version: pkg.version || '1.4.0',
         description: 'OpenAI API compatible proxy service',
         endpoints: [

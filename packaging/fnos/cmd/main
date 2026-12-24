@@ -2,7 +2,7 @@
 # 飞牛OS 服务控制：start / stop / status / restart
 set -euo pipefail
 
-APP_NAME="${TRIM_APPNAME:-com.margrop.chat2api}"
+APP_NAME="${TRIM_APPNAME:-com.margrop.quota2api}"
 APP_DIR="${TRIM_APPDEST:-/var/apps/${APP_NAME}}"
 if [ -n "${TRIM_PKGVAR:-}" ]; then
     DATA_DIR="${TRIM_PKGVAR}"
@@ -34,8 +34,8 @@ if [ ! -x "${NODE_BIN}" ]; then
 fi
 
 PORT="${TRIM_SERVICE_PORT:-8080}"
-LOG="${DATA_DIR}/chat2api.log"
-PID_FILE="${DATA_DIR}/chat2api.pid"
+LOG="${DATA_DIR}/quota2api.log"
+PID_FILE="${DATA_DIR}/quota2api.pid"
 LOG_MAX_BYTES=10485760
 STOP_TIMEOUT_SECONDS=20
 
@@ -88,14 +88,14 @@ start() {
     fi
 
     cd "${SRC_DIR}"
-    CHAT2API_RUNTIME=web \
-    CHAT2API_PORT="${PORT}" \
-    CHAT2API_HOST="0.0.0.0" \
-    CHAT2API_DATA_DIR="${DATA_DIR}" \
-    CHAT2API_RENDERER_DIR="${SRC_DIR}/renderer" \
-    CHAT2API_WEB_PASSWORD="${web_password}" \
-    CHAT2API_ENCRYPTION_KEY="${enc_key}" \
-    CHAT2API_PROXY_AUTO_START="true" \
+    QUOTA2API_RUNTIME=web \
+    QUOTA2API_PORT="${PORT}" \
+    QUOTA2API_HOST="0.0.0.0" \
+    QUOTA2API_DATA_DIR="${DATA_DIR}" \
+    QUOTA2API_RENDERER_DIR="${SRC_DIR}/renderer" \
+    QUOTA2API_WEB_PASSWORD="${web_password}" \
+    QUOTA2API_ENCRYPTION_KEY="${enc_key}" \
+    QUOTA2API_PROXY_AUTO_START="true" \
     nohup "${NODE_BIN}" "${SRC_DIR}/web/server.cjs" >> "${LOG}" 2>&1 &
     echo $! > "${PID_FILE}"
 

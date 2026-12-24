@@ -336,7 +336,7 @@ export class OutboundProxyPool {
 
   /**
    * Resolve active proxy list: configured UI pool takes precedence, otherwise falls back to
-   * CHAT2API_PROXY_URLS or PROXY_URL environment variables (comma/newline separated).
+   * QUOTA2API_PROXY_URLS or PROXY_URL environment variables (comma/newline separated).
    */
   getEffectiveUrls(providerId?: string): string[] {
     if (providerId && this.config.providerOverrides?.[providerId]?.length) {
@@ -348,7 +348,7 @@ export class OutboundProxyPool {
       return this.config.urls
     }
 
-    const envRaw = process.env.CHAT2API_PROXY_URLS || process.env.PROXY_URL || ''
+    const envRaw = process.env.QUOTA2API_PROXY_URLS || process.env.PROXY_URL || ''
     if (envRaw.trim()) {
       return parseProxyUrlList(envRaw)
     }
@@ -441,7 +441,7 @@ export class OutboundProxyPool {
 
 export const outboundProxyPool = new OutboundProxyPool()
 
-const INSTALLED_SYMBOL = Symbol('chat2api_outbound_proxy_installed')
+const INSTALLED_SYMBOL = Symbol('quota2api_outbound_proxy_installed')
 
 export function installOutboundProxyInterceptors(axiosClient: AxiosInstance): void {
   if ((axiosClient as any)[INSTALLED_SYMBOL]) return
@@ -473,14 +473,14 @@ export function installOutboundProxyInterceptors(axiosClient: AxiosInstance): vo
     } else {
       config.httpAgent = outboundProxyPool.getAgent(proxyUrl, false)
     }
-    ;(config as any).__chat2apiProxyUrl = proxyUrl
+    ;(config as any).__quota2apiProxyUrl = proxyUrl
     return config
   })
 
   axiosClient.interceptors.response.use(
     (response) => response,
     (error) => {
-      const proxyUrl: string | undefined = error?.config?.__chat2apiProxyUrl
+      const proxyUrl: string | undefined = error?.config?.__quota2apiProxyUrl
       if (proxyUrl) {
         const status: number | undefined = error?.response?.status
         const code: string | undefined = error?.code

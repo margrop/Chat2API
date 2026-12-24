@@ -1,7 +1,7 @@
 {
   ".url": {
-    "com.margrop.chat2api.app": {
-      "title": "Chat2API",
+    "com.margrop.quota2api.app": {
+      "title": "Quota2API",
       "icon": "images/icon_{0}.png",
       "type": "url",
       "protocol": "http",

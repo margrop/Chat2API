@@ -11,8 +11,8 @@ const os = require('os')
 const path = require('path')
 
 const userDataDir =
-  process.env.CHAT2API_E2E_USER_DATA ||
-  fs.mkdtempSync(path.join(os.tmpdir(), 'chat2api-e2e-store-'))
+  process.env.QUOTA2API_E2E_USER_DATA ||
+  fs.mkdtempSync(path.join(os.tmpdir(), 'quota2api-e2e-store-'))
 
 module.exports = {
   app: {

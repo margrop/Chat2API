@@ -9,7 +9,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '../..')
 
 test('isSafeExternalUrl allows only http and https protocols', () => {
-  assert.equal(isSafeExternalUrl('https://github.com/margrop/Chat2API'), true)
+  assert.equal(isSafeExternalUrl('https://github.com/margrop/Quota2API'), true)
   assert.equal(isSafeExternalUrl('http://127.0.0.1:8080/health'), true)
   assert.equal(isSafeExternalUrl('  https://example.com/path?a=1  '), true)
 
@@ -53,9 +53,9 @@ test('UX consistency: Settings ?tab= deep-link, repository URLs, and zh/en i18n 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'))
 
   assert.equal(settingsSource.includes('useSearchParams'), true)
-  assert.equal(aboutSource.includes('https://github.com/margrop/Chat2API'), true)
+  assert.equal(aboutSource.includes('https://github.com/margrop/Quota2API'), true)
   assert.equal(aboutSource.includes('xiaoY233/Chat2API'), false)
-  assert.equal(pkg.homepage, 'https://github.com/margrop/Chat2API')
+  assert.equal(pkg.homepage, 'https://github.com/margrop/Quota2API')
 
   const zh = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'src/renderer/src/i18n/locales/zh-CN.json'), 'utf8'))
   const en = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'src/renderer/src/i18n/locales/en-US.json'), 'utf8'))

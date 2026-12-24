@@ -168,7 +168,7 @@ class StoreManager {
 
   /**
    * Get Storage Path
-   * Storage path: ~/.chat2api/
+   * Storage path: ~/.quota2api/
    */
   private getStoragePath(): string {
     return getAppDataDir()
@@ -182,7 +182,7 @@ class StoreManager {
    */
   private getEncryptionKey(): string | undefined {
     if (isWebRuntime()) {
-      const envKey = process.env.CHAT2API_ENCRYPTION_KEY?.trim()
+      const envKey = process.env.QUOTA2API_ENCRYPTION_KEY?.trim()
       return envKey || undefined
     }
     try {
@@ -190,7 +190,7 @@ class StoreManager {
       if (electron?.safeStorage?.isEncryptionAvailable()) {
         // Use a fixed key - electron-store will use this to encrypt/decrypt data
         // The key itself is not stored in the data file, only used for encryption
-        return 'chat2api-fixed-encryption-key-v1'
+        return 'quota2api-fixed-encryption-key-v1'
       }
     } catch (error) {
       console.warn('Encryption unavailable, using unencrypted storage:', error)

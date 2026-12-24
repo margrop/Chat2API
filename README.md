@@ -5,7 +5,7 @@
 <h1 align="center">Quota2API</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v1.4.1-blue?style=flat-square&logo=github" alt="Release">
+  <img src="https://img.shields.io/github/v/release/margrop/Quota2API?style=flat-square&logo=github&label=Release" alt="Release">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square" alt="License">
   <br>
   <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Electron-33+-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"></a>
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="README_CN.md">中文</a> | <a href="https://github.com/margrop/Chat2API">Project Home</a> | <a href="https://github.com/margrop/Chat2API/wiki">Documentation</a></strong>
+  <strong><a href="README_CN.md">中文</a> | <a href="https://quota2api.margrop.net/">Website</a> | <a href="https://github.com/margrop/Quota2API">Project Home</a> | <a href="https://github.com/margrop/Quota2API/wiki">Documentation</a></strong>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  Chat2API enables zero-cost access to leading AI models by leveraging official web UIs. It supports providers such as DeepSeek, GLM, Kimi, MiniMax, Qwen, and Z.ai, and seamlessly integrates with tools like openlcaw, Cline, and Roo-Code — making any OpenAI-compatible client work out of the box.
+  Quota2API (forked and evolved from Chat2API) turns official AI web quotas into a unified OpenAI-compatible API gateway across Desktop, Docker Web, NAS, and npm CLI. It supports providers such as DeepSeek, GLM, Kimi, MiniMax, Qwen, and Z.ai, and seamlessly integrates with tools like openlcaw, Cline, and Roo-Code — making any OpenAI-compatible client work out of the box.
 </p>
 
 ![Product Preview](docs/screenshots/preview.png)
@@ -73,14 +73,14 @@ Provider adaptation notes and manual model-addition guides are in [docs/provider
 
 ### Download
 
-Download the latest release from [GitHub Releases](https://github.com/margrop/Chat2API/releases):
+Download the latest release from [GitHub Releases](https://github.com/margrop/Quota2API/releases):
 
 | Platform              | Download                                |
 | --------------------- | --------------------------------------- |
-| macOS (Apple Silicon) | `Chat2API-x.x.x-arm64.dmg`              |
-| macOS (Intel)         | `Chat2API-x.x.x-x64.dmg`                |
-| Windows               | `Chat2API-x.x.x-x64-setup.exe`          |
-| Linux                 | `Chat2API-x.x.x-x64.AppImage` or `.deb` |
+| macOS (Apple Silicon) | `Quota2API-x.x.x-arm64.dmg`              |
+| macOS (Intel)         | `Quota2API-x.x.x-x64.dmg`                |
+| Windows               | `Quota2API-x.x.x-x64-setup.exe`          |
+| Linux                 | `Quota2API-x.x.x-x64.AppImage` or `.deb` |
 
 ### Build from Source
 
@@ -92,8 +92,8 @@ Download the latest release from [GitHub Releases](https://github.com/margrop/Ch
 
 ```bash
 # Clone the repository
-git clone https://github.com/margrop/Chat2API.git
-cd Chat2API
+git clone https://github.com/margrop/Quota2API.git
+cd Quota2API
 
 # Install dependencies
 npm install
@@ -117,47 +117,47 @@ npm run start:web          # Run standalone Web server locally
 
 ### Docker Web Deployment
 
-Chat2API also ships a Docker Web edition built from the exact same frontend and backend codebase (single port `8080` serves both the Web management UI and the OpenAI-compatible `/v1` API):
+Quota2API also ships a Docker Web edition built from the exact same frontend and backend codebase (single port `8080` serves both the Web management UI and the OpenAI-compatible `/v1` API):
 
 ```bash
 # Quick start with Docker Compose
-CHAT2API_WEB_PASSWORD=your-strong-password docker compose up -d
+QUOTA2API_WEB_PASSWORD=your-strong-password docker compose up -d
 
 # Or run the prebuilt multi-arch image directly
 docker run -d \
-  --name chat2api \
+  --name quota2api \
   -p 8080:8080 \
   -v $(pwd)/data:/data \
-  -e CHAT2API_WEB_PASSWORD=your-strong-password \
-  ghcr.io/margrop/chat2api:latest
+  -e QUOTA2API_WEB_PASSWORD=your-strong-password \
+  ghcr.io/margrop/quota2api:latest
 ```
 
 | Environment Variable | Default | Description |
 | --- | --- | --- |
-| `CHAT2API_PORT` | `8080` | HTTP port for both Web UI and `/v1` OpenAI proxy |
-| `CHAT2API_DATA_DIR` | `/data` | Persistent storage directory for accounts, config, and logs |
-| `CHAT2API_WEB_PASSWORD` | *(empty)* | Optional password protecting the Web management UI (recommended outside localhost) |
-| `CHAT2API_ENCRYPTION_KEY` | *(empty)* | Optional AES-256-GCM key to encrypt `/data/data.json` at rest |
-| `CHAT2API_PROXY_AUTO_START` | `true` | Automatically start the `/v1` proxy service on container startup |
+| `QUOTA2API_PORT` | `8080` | HTTP port for both Web UI and `/v1` OpenAI proxy |
+| `QUOTA2API_DATA_DIR` | `/data` | Persistent storage directory for accounts, config, and logs |
+| `QUOTA2API_WEB_PASSWORD` | *(empty)* | Optional password protecting the Web management UI (recommended outside localhost) |
+| `QUOTA2API_ENCRYPTION_KEY` | *(empty)* | Optional AES-256-GCM key to encrypt `/data/data.json` at rest |
+| `QUOTA2API_PROXY_AUTO_START` | `true` | Automatically start the `/v1` proxy service on container startup |
 
 ### NAS Packages (Synology / fnOS / QNAP) & npm CLI
 
 Every GitHub Release also publishes ready-to-install packages built from the same codebase:
 
-- **npm CLI** (`@margrop/chat2api`):
+- **npm CLI** (`@margrop/quota2api`):
   ```bash
-  npm install -g @margrop/chat2api
-  chat2api --port 8080 --host 0.0.0.0 --password "your-strong-password"
+  npm install -g @margrop/quota2api
+  quota2api --port 8080 --host 0.0.0.0 --password "your-strong-password"
   ```
-- **Synology DSM 7.2+ (`.spk`)**: Download `Chat2API-Synology-<version>-<x86_64|arm64>.spk` (preloaded offline Docker image, requires Container Manager) and install via Package Center -> Manual Install.
-- **fnOS (`.fpk`)**: Download `Chat2API-FnOS-<version>-<x86|arm>.fpk` (requires Node.js v24 from fnOS App Center) and install via App Center -> Manual Install.
-- **QNAP (`.qpkg`)**: Download `Chat2API-QNAP-<version>-<x86_64|arm64>.qpkg` (preloaded offline Docker image, requires Container Station) and install via App Center -> Install Manually.
+- **Synology DSM 7.2+ (`.spk`)**: Download `Quota2API-Synology-<version>-<x86_64|arm64>.spk` (preloaded offline Docker image, requires Container Manager) and install via Package Center -> Manual Install.
+- **fnOS (`.fpk`)**: Download `Quota2API-FnOS-<version>-<x86|arm>.fpk` (requires Node.js v24 from fnOS App Center) and install via App Center -> Manual Install.
+- **QNAP (`.qpkg`)**: Download `Quota2API-QNAP-<version>-<x86_64|arm64>.qpkg` (preloaded offline Docker image, requires Container Station) and install via App Center -> Install Manually.
 
 ## 📖 Usage
 
 ### Step 1: Launch the App
 
-After installation, launch Chat2API. You'll see the main dashboard.
+After installation, launch Quota2API. You'll see the main dashboard.
 
 ### Step 2: Add a Provider
 
@@ -240,7 +240,7 @@ For security, you can enable API Key authentication:
 ## 🏗️ Architecture
 
 ```
-Chat2API/
+Quota2API/
 ├── src/
 │   ├── main/                    # Electron main process
 │   │   ├── index.ts            # App entry point
@@ -272,7 +272,7 @@ Chat2API/
 
 ## 📁 Data Storage
 
-Application data is stored in `~/.chat2api/` directory:
+Application data is stored in `~/.quota2api/` directory:
 
 - `config.json` - Application configuration
 - `providers.json` - Provider settings
@@ -286,12 +286,12 @@ Application data is stored in `~/.chat2api/` directory:
 Due to macOS security mechanisms, apps downloaded outside the App Store may trigger this warning. Run the following command to fix it:
 
 ```bash
-sudo xattr -rd com.apple.quarantine "/Applications/Chat2API.app"
+sudo xattr -rd com.apple.quarantine "/Applications/Quota2API.app"
 ```
 
 ### How to update?
 
-Check for updates in the **About** page, or download the latest version from [GitHub Releases](https://github.com/margrop/Chat2API/releases).
+Check for updates in the **About** page, or download the latest version from [GitHub Releases](https://github.com/margrop/Quota2API/releases).
 
 ## 🤝 Contributing
 

@@ -1,21 +1,21 @@
 services:
-  chat2api:
-    image: ghcr.io/margrop/chat2api:latest
+  quota2api:
+    image: ghcr.io/margrop/quota2api:latest
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: chat2api
+    container_name: quota2api
     restart: unless-stopped
     ports:
-      - "${CHAT2API_PORT:-8080}:8080"
+      - "${QUOTA2API_PORT:-8080}:8080"
     environment:
-      CHAT2API_HOST: "0.0.0.0"
-      CHAT2API_PORT: "8080"
-      CHAT2API_DATA_DIR: "/data"
-      CHAT2API_PROXY_AUTO_START: "true"
+      QUOTA2API_HOST: "0.0.0.0"
+      QUOTA2API_PORT: "8080"
+      QUOTA2API_DATA_DIR: "/data"
+      QUOTA2API_PROXY_AUTO_START: "true"
       # Recommended when exposing the Web UI outside localhost:
-      CHAT2API_WEB_PASSWORD: "${CHAT2API_WEB_PASSWORD:-}"
+      QUOTA2API_WEB_PASSWORD: "${QUOTA2API_WEB_PASSWORD:-}"
       # Optional: encrypt /data/data.json at rest using AES-256-GCM:
-      CHAT2API_ENCRYPTION_KEY: "${CHAT2API_ENCRYPTION_KEY:-}"
+      QUOTA2API_ENCRYPTION_KEY: "${QUOTA2API_ENCRYPTION_KEY:-}"
     volumes:
       - ./data:/data

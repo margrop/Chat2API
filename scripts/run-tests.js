@@ -6,7 +6,7 @@ const { spawnSync } = require('node:child_process')
 
 const ROOT_DIR = path.resolve(__dirname, '..')
 const TESTS_DIR = path.join(ROOT_DIR, 'tests')
-const CACHE_ROOT = path.join(ROOT_DIR, 'node_modules', '.cache', 'chat2api-tests')
+const CACHE_ROOT = path.join(ROOT_DIR, 'node_modules', '.cache', 'quota2api-tests')
 const ELECTRON_MOCK_PATH = path.join(TESTS_DIR, 'e2e', 'helpers', 'electron-mock.cjs')
 const ELECTRON_STORE_MOCK_PATH = path.join(TESTS_DIR, 'e2e', 'helpers', 'electron-store-mock.cjs')
 

@@ -1,7 +1,7 @@
 /**
  * cURL & Browser Credential Parser
  * Parses Chrome/Edge/Firefox "Copy as cURL" commands (POSIX bash & Windows cmd)
- * and normalizes browser-captured cookies/localStorage/headers into Chat2API provider credentials.
+ * and normalizes browser-captured cookies/localStorage/headers into Quota2API provider credentials.
  */
 
 import { TOKEN_EXTRACTION_CONFIGS } from './tokenExtractionConfig'

@@ -36,7 +36,7 @@ function validateVersion(version) {
 
 async function main() {
   console.log('='.repeat(50));
-  console.log('Chat2API Release Script');
+  console.log('Quota2API Release Script');
   console.log('='.repeat(50));
   console.log(`\nCurrent version: ${pkg.version}`);
 
@@ -121,7 +121,7 @@ async function main() {
   console.log('Release process initiated!');
   console.log('='.repeat(50));
   console.log('\nGitHub Actions will now build and publish the release.');
-  console.log('Check progress at: https://github.com/margrop/Chat2API/actions');
+  console.log('Check progress at: https://github.com/margrop/Quota2API/actions');
 }
 
 main().catch(console.error);

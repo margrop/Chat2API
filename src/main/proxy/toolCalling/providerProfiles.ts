@@ -10,7 +10,7 @@ export interface ProviderToolProfile {
   formatToolResult(result: NormalizedToolResult): string
 }
 
-const chat2ApiXmlHistoryProfile: Omit<ProviderToolProfile, 'providerId'> = {
+const quota2ApiXmlHistoryProfile: Omit<ProviderToolProfile, 'providerId'> = {
   managedSupport: true,
   supportsNativeTools: false,
   preferredManagedProtocol: 'managed_xml',
@@ -25,25 +25,25 @@ const chat2ApiXmlHistoryProfile: Omit<ProviderToolProfile, 'providerId'> = {
 const profiles: Record<string, ProviderToolProfile> = {
   deepseek: {
     providerId: 'deepseek',
-    ...chat2ApiXmlHistoryProfile,
+    ...quota2ApiXmlHistoryProfile,
   },
   kimi: {
     providerId: 'kimi',
-    ...chat2ApiXmlHistoryProfile,
+    ...quota2ApiXmlHistoryProfile,
   },
   glm: {
     providerId: 'glm',
-    ...chat2ApiXmlHistoryProfile,
+    ...quota2ApiXmlHistoryProfile,
   },
   qwen: {
     providerId: 'qwen',
-    ...chat2ApiXmlHistoryProfile,
+    ...quota2ApiXmlHistoryProfile,
   },
 }
 
 export function getProviderToolProfile(providerId: string): ProviderToolProfile {
   return profiles[providerId] ?? {
     providerId,
-    ...chat2ApiXmlHistoryProfile,
+    ...quota2ApiXmlHistoryProfile,
   }
 }

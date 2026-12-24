@@ -164,7 +164,7 @@ test('buildAccountHealthReport & buildApiHealthResponse return HTTP 200 when all
 
   // Webhook payload formatting
   const payload = formatHealthWebhookPayload(badReport, false)
-  assert.equal(payload.event, 'chat2api.account_health_alert')
+  assert.equal(payload.event, 'quota2api.account_health_alert')
   assert.ok(typeof payload.text === 'string' && payload.text.includes('DeepSeek'))
   assert.equal(JSON.stringify(payload).includes('secret-token-must-never-leak'), false)
 })
@@ -178,7 +178,7 @@ test('AccountHealthManager.sendTestWebhook validates URL protocol and delivers J
   let receivedBody: any = null
 
   const server = http.createServer((req, res) => {
-    receivedSecret = String(req.headers['x-chat2api-secret'] || '')
+    receivedSecret = String(req.headers['x-quota2api-secret'] || '')
     let raw = ''
     req.on('data', (chunk) => {
       raw += chunk.toString('utf8')
@@ -202,8 +202,8 @@ test('AccountHealthManager.sendTestWebhook validates URL protocol and delivers J
     assert.equal(res.success, true)
     assert.equal(res.statusCode, 200)
     assert.equal(receivedSecret, 'my-test-secret')
-    assert.equal(receivedBody?.event, 'chat2api.account_health_test')
-    assert.ok(typeof receivedBody?.text === 'string' && receivedBody.text.includes('Chat2API'))
+    assert.equal(receivedBody?.event, 'quota2api.account_health_test')
+    assert.ok(typeof receivedBody?.text === 'string' && receivedBody.text.includes('Quota2API'))
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }

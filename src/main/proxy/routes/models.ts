@@ -72,7 +72,7 @@ router.get('/models', async (ctx: Context) => {
       id: AUTO_MODEL_ID,
       object: 'model',
       created: Math.floor(Date.now() / 1000),
-      owned_by: 'chat2api-auto',
+      owned_by: 'quota2api-auto',
     })
   }
 
@@ -97,7 +97,7 @@ router.get('/models/:model', async (ctx: Context) => {
       id: AUTO_MODEL_ID,
       object: 'model',
       created: Math.floor(Date.now() / 1000),
-      owned_by: 'chat2api-auto',
+      owned_by: 'quota2api-auto',
     }
     return
   }

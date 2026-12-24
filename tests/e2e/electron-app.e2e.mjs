@@ -47,7 +47,7 @@ test('P1 Electron GUI E2E: launch app, verify preload bridge, 16 providers, 8 ch
     `Built Electron main entry not found at ${MAIN_ENTRY}. Run "npm run build" first.`
   )
 
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat2api-electron-e2e-'))
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota2api-electron-e2e-'))
   const xdgConfigDir = path.join(userDataDir, 'xdg-config')
   const xdgDataDir = path.join(userDataDir, 'xdg-data')
   fs.mkdirSync(xdgConfigDir, { recursive: true })

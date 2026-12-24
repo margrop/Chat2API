@@ -1,19 +1,19 @@
 # 由群晖套件的 docker-project 资源（Container Manager 提供）创建，并随套件启停。
-# 数据保存在套件数据目录（/var/packages/chat2api/var，即 /volumeN/@appdata/chat2api），升级和卸载不会丢失。
+# 数据保存在套件数据目录（/var/packages/quota2api/var，即 /volumeN/@appdata/quota2api），升级和卸载不会丢失。
 services:
-  chat2api:
-    image: ghcr.io/margrop/chat2api:__IMAGE_TAG__
-    container_name: chat2api
+  quota2api:
+    image: ghcr.io/margrop/quota2api:__IMAGE_TAG__
+    container_name: quota2api
     restart: unless-stopped
     ports:
       - "8080:8080"
     volumes:
-      - /var/packages/chat2api/var:/data
+      - /var/packages/quota2api/var:/data
     environment:
-      CHAT2API_PORT: "8080"
-      CHAT2API_HOST: "0.0.0.0"
-      CHAT2API_DATA_DIR: "/data"
-      CHAT2API_PROXY_AUTO_START: "true"
+      QUOTA2API_PORT: "8080"
+      QUOTA2API_HOST: "0.0.0.0"
+      QUOTA2API_DATA_DIR: "/data"
+      QUOTA2API_PROXY_AUTO_START: "true"
     logging:
       driver: json-file
       options:

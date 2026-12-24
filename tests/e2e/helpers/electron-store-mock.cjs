@@ -9,7 +9,7 @@ function clone(val) {
 class ElectronStoreMock {
   constructor(options = {}) {
     this._data = clone(options.defaults || {})
-    this.path = path.join(os.tmpdir(), `${options.name || 'chat2api-test-store'}.json`)
+    this.path = path.join(os.tmpdir(), `${options.name || 'quota2api-test-store'}.json`)
   }
 
   get store() {

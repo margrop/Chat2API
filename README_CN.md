@@ -5,7 +5,7 @@
 <h1 align="center">Quota2API</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v1.4.1-blue?style=flat-square&logo=github" alt="Release">
+  <img src="https://img.shields.io/github/v/release/margrop/Quota2API?style=flat-square&logo=github&label=Release" alt="Release">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square" alt="License">
   <br>
   <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Electron-33+-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"></a>
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="README.md">English</a> | <a href="https://github.com/margrop/Chat2API">项目主页</a> | <a href="https://github.com/margrop/Chat2API/wiki">文档</a></strong>
+  <strong><a href="README.md">English</a> | <a href="https://quota2api.margrop.net/">官方网站</a> | <a href="https://github.com/margrop/Quota2API">项目主页</a> | <a href="https://github.com/margrop/Quota2API/wiki">文档</a></strong>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  Chat2API 通过驱动各大模型的官方 Web UI，实现 0 成本接入主流 AI 大模型。支持 DeepSeek、GLM、Kimi、MiniMax、Qwen、Z.ai 等渠道，可无缝连接 openlcaw、Cline、Roo-Code 等工具，让任何 OpenAI 兼容客户端即刻可用。
+  Quota2API（基于 Chat2API fork 并持续演进）通过驱动各大模型的官方 Web UI，将网页端 AI 额度转化为统一的 OpenAI 兼容 API 网关，覆盖桌面端、Docker Web、NAS 套件与 npm CLI。支持 DeepSeek、GLM、Kimi、MiniMax、Qwen、Z.ai 等渠道，可无缝连接 openlcaw、Cline、Roo-Code 等工具，让任何 OpenAI 兼容客户端即刻可用。
 </p>
 
 ![Product Preview](docs/screenshots/preview.png)
@@ -73,14 +73,14 @@
 
 ### 下载安装
 
-从 [GitHub Releases](https://github.com/margrop/Chat2API/releases) 下载最新版本：
+从 [GitHub Releases](https://github.com/margrop/Quota2API/releases) 下载最新版本：
 
 | 平台                    | 下载文件                                   |
 | --------------------- | -------------------------------------- |
-| macOS (Apple Silicon) | `Chat2API-x.x.x-arm64.dmg`             |
-| macOS (Intel)         | `Chat2API-x.x.x-x64.dmg`               |
-| Windows               | `Chat2API-x.x.x-x64-setup.exe`         |
-| Linux                 | `Chat2API-x.x.x-x64.AppImage` 或 `.deb` |
+| macOS (Apple Silicon) | `Quota2API-x.x.x-arm64.dmg`             |
+| macOS (Intel)         | `Quota2API-x.x.x-x64.dmg`               |
+| Windows               | `Quota2API-x.x.x-x64-setup.exe`         |
+| Linux                 | `Quota2API-x.x.x-x64.AppImage` 或 `.deb` |
 
 ### 从源码构建
 
@@ -92,8 +92,8 @@
 
 ```bash
 # 克隆仓库
-git clone https://github.com/margrop/Chat2API.git
-cd Chat2API
+git clone https://github.com/margrop/Quota2API.git
+cd Quota2API
 
 # 安装依赖
 npm install
@@ -117,47 +117,47 @@ npm run start:web          # 本地启动独立 Web 服务
 
 ### Docker Web 部署
 
-Chat2API 同步提供与桌面端共用同一份前后端代码的 Docker Web 版本（单端口 `8080` 同时提供 Web 管理界面与 OpenAI 兼容 `/v1` API）：
+Quota2API 同步提供与桌面端共用同一份前后端代码的 Docker Web 版本（单端口 `8080` 同时提供 Web 管理界面与 OpenAI 兼容 `/v1` API）：
 
 ```bash
 # 使用 Docker Compose 一键启动
-CHAT2API_WEB_PASSWORD=your-strong-password docker compose up -d
+QUOTA2API_WEB_PASSWORD=your-strong-password docker compose up -d
 
 # 或直接运行多架构官方镜像
 docker run -d \
-  --name chat2api \
+  --name quota2api \
   -p 8080:8080 \
   -v $(pwd)/data:/data \
-  -e CHAT2API_WEB_PASSWORD=your-strong-password \
-  ghcr.io/margrop/chat2api:latest
+  -e QUOTA2API_WEB_PASSWORD=your-strong-password \
+  ghcr.io/margrop/quota2api:latest
 ```
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `CHAT2API_PORT` | `8080` | Web 管理后台与 `/v1` 代理共用的监听端口 |
-| `CHAT2API_DATA_DIR` | `/data` | 账号、配置与日志持久化目录 |
-| `CHAT2API_WEB_PASSWORD` | *(空)* | Web 管理后台访问密码（非本机访问时强烈建议设置） |
-| `CHAT2API_ENCRYPTION_KEY` | *(空)* | 可选 AES-256-GCM 密钥，用于加密持久化 `/data/data.json` |
-| `CHAT2API_PROXY_AUTO_START` | `true` | 容器启动时自动开启 `/v1` 代理服务 |
+| `QUOTA2API_PORT` | `8080` | Web 管理后台与 `/v1` 代理共用的监听端口 |
+| `QUOTA2API_DATA_DIR` | `/data` | 账号、配置与日志持久化目录 |
+| `QUOTA2API_WEB_PASSWORD` | *(空)* | Web 管理后台访问密码（非本机访问时强烈建议设置） |
+| `QUOTA2API_ENCRYPTION_KEY` | *(空)* | 可选 AES-256-GCM 密钥，用于加密持久化 `/data/data.json` |
+| `QUOTA2API_PROXY_AUTO_START` | `true` | 容器启动时自动开启 `/v1` 代理服务 |
 
 ### NAS 套件（群晖 / 飞牛OS / 威联通）与 npm CLI
 
 每次 GitHub Release 均会同步产出基于同一份代码的多平台安装包：
 
-- **npm 命令行版**（`@margrop/chat2api`）：
+- **npm 命令行版**（`@margrop/quota2api`）：
   ```bash
-  npm install -g @margrop/chat2api
-  chat2api --port 8080 --host 0.0.0.0 --password "your-strong-password"
+  npm install -g @margrop/quota2api
+  quota2api --port 8080 --host 0.0.0.0 --password "your-strong-password"
   ```
-- **群晖 DSM 7.2+（`.spk`）**：下载 `Chat2API-Synology-<版本>-<x86_64|arm64>.spk`（内置对应架构离线 Docker 镜像，需先安装 Container Manager），在套件中心手动安装。
-- **飞牛OS（`.fpk`）**：下载 `Chat2API-FnOS-<版本>-<x86|arm>.fpk`（需在飞牛应用中心安装 Node.js v24），在应用中心手动安装。
-- **威联通（`.qpkg`）**：下载 `Chat2API-QNAP-<版本>-<x86_64|arm64>.qpkg`（内置对应架构离线 Docker 镜像，需先安装 Container Station），在 App Center 手动安装。
+- **群晖 DSM 7.2+（`.spk`）**：下载 `Quota2API-Synology-<版本>-<x86_64|arm64>.spk`（内置对应架构离线 Docker 镜像，需先安装 Container Manager），在套件中心手动安装。
+- **飞牛OS（`.fpk`）**：下载 `Quota2API-FnOS-<版本>-<x86|arm>.fpk`（需在飞牛应用中心安装 Node.js v24），在应用中心手动安装。
+- **威联通（`.qpkg`）**：下载 `Quota2API-QNAP-<版本>-<x86_64|arm64>.qpkg`（内置对应架构离线 Docker 镜像，需先安装 Container Station），在 App Center 手动安装。
 
 ## 📖 使用方法
 
 ### 步骤 1：启动应用
 
-安装完成后，启动 Chat2API。您将看到主仪表盘。
+安装完成后，启动 Quota2API。您将看到主仪表盘。
 
 ### 步骤 2：添加供应商
 
@@ -240,7 +240,7 @@ print(response.choices[0].message.content)
 ## 🏗️ 项目结构
 
 ```
-Chat2API/
+Quota2API/
 ├── src/
 │   ├── main/                    # Electron 主进程
 │   │   ├── index.ts            # 应用入口
@@ -272,7 +272,7 @@ Chat2API/
 
 ## 📁 数据存储
 
-应用数据存储在 `~/.chat2api/` 目录下：
+应用数据存储在 `~/.quota2api/` 目录下：
 
 - `config.json` - 应用配置
 - `providers.json` - 服务商设置
@@ -286,12 +286,12 @@ Chat2API/
 由于 macOS 的安全机制，非 App Store 下载的应用可能会触发此提示。运行以下命令即可修复：
 
 ```bash
-sudo xattr -rd com.apple.quarantine "/Applications/Chat2API.app"
+sudo xattr -rd com.apple.quarantine "/Applications/Quota2API.app"
 ```
 
 ### 如何更新？
 
-在 **关于** 页面检查更新，或从 [GitHub Releases](https://github.com/margrop/Chat2API/releases) 下载最新版本。
+在 **关于** 页面检查更新，或从 [GitHub Releases](https://github.com/margrop/Quota2API/releases) 下载最新版本。
 
 ## 🤝 贡献
 

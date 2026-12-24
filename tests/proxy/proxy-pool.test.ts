@@ -50,9 +50,9 @@ describe('Outbound Multi-Proxy Pool', () => {
   })
 
   it('supports per-provider proxy overrides and env variable fallback', () => {
-    const prevEnv = process.env.CHAT2API_PROXY_URLS
+    const prevEnv = process.env.QUOTA2API_PROXY_URLS
     try {
-      process.env.CHAT2API_PROXY_URLS = 'socks5://warp:1080,http://backup:8080'
+      process.env.QUOTA2API_PROXY_URLS = 'socks5://warp:1080,http://backup:8080'
       const pool = new OutboundProxyPool()
       assert.deepEqual(pool.getEffectiveUrls(), ['socks5://warp:1080', 'http://backup:8080'])
 
@@ -66,8 +66,8 @@ describe('Outbound Multi-Proxy Pool', () => {
       assert.deepEqual(pool.getEffectiveUrls('perplexity'), ['socks5://warp:1080'])
       assert.deepEqual(pool.getEffectiveUrls('deepseek'), ['http://global:8080'])
     } finally {
-      if (prevEnv === undefined) delete process.env.CHAT2API_PROXY_URLS
-      else process.env.CHAT2API_PROXY_URLS = prevEnv
+      if (prevEnv === undefined) delete process.env.QUOTA2API_PROXY_URLS
+      else process.env.QUOTA2API_PROXY_URLS = prevEnv
     }
   })
 })

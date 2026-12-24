@@ -113,7 +113,7 @@ About 页面改为 updater 状态机：
 "publish": {
   "provider": "github",
   "owner": "margrop",
-  "repo": "Chat2API"
+  "repo": "Quota2API"
 }
 ```
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Chat2API 多平台安装包构建脚本（npm、飞牛OS、群晖、威联通）
+ * Quota2API 多平台安装包构建脚本（npm、飞牛OS、群晖、威联通）
  *
  *   node scripts/package/build.mjs bundle [--skip-build]
  *       构建共享 Web 服务端与前端产物 dist/bundle（web/server.cjs + renderer/）
  *   node scripts/package/build.mjs npm
- *       生成 npm CLI 包目录 dist/npm 并执行 npm pack 输出 dist/margrop-chat2api-<version>.tgz
+ *       生成 npm CLI 包目录 dist/npm 并执行 npm pack 输出 dist/margrop-quota2api-<version>.tgz
  *   node scripts/package/build.mjs fnos --arch x86|arm [--key <私钥> --cert <证书> | --nosign]
  *       打包飞牛OS fpk（需要 fnpack；签名也可通过环境变量 FNOS_SIGN_KEY / FNOS_SIGN_CERT 指定）
  *   node scripts/package/build.mjs synology [--arch x86_64|arm64 --image <镜像.tar.gz>]
@@ -110,10 +110,10 @@ function buildBundle() {
     fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(BUNDLE, 'LICENSE'))
   }
   writeJson(path.join(BUNDLE, 'package.json'), {
-    name: 'chat2api-web-runtime',
+    name: 'quota2api-web-runtime',
     version,
     private: true,
-    description: 'Chat2API Web/NAS standalone runtime bundle',
+    description: 'Quota2API Web/NAS standalone runtime bundle',
   })
   log(`dist/bundle 已就绪（v${version}）：${fs.readdirSync(BUNDLE).join(', ')}`)
 }
@@ -140,29 +140,29 @@ function buildNpm() {
     copy(path.join(BUNDLE, 'extension'), path.join(out, 'extension'))
   }
   copy(path.join(PACKAGING, 'npm', 'bin'), path.join(out, 'bin'))
-  fs.chmodSync(path.join(out, 'bin', 'chat2api.js'), 0o755)
+  fs.chmodSync(path.join(out, 'bin', 'quota2api.js'), 0o755)
   fs.copyFileSync(path.join(PACKAGING, 'npm', 'README.md'), path.join(out, 'README.md'))
   if (fs.existsSync(path.join(BUNDLE, 'LICENSE'))) {
     fs.copyFileSync(path.join(BUNDLE, 'LICENSE'), path.join(out, 'LICENSE'))
   }
 
   writeJson(path.join(out, 'package.json'), {
-    name: '@margrop/chat2api',
+    name: '@margrop/quota2api',
     version,
-    description: 'Chat2API Web & OpenAI-compatible API proxy server (shared codebase with Chat2API Desktop)',
-    keywords: ['chat2api', 'openai', 'proxy', 'ai', 'llm', 'deepseek', 'kimi', 'qwen', 'glm', 'minimax'],
-    homepage: 'https://github.com/margrop/Chat2API',
-    repository: { type: 'git', url: 'git+https://github.com/margrop/Chat2API.git' },
-    bugs: 'https://github.com/margrop/Chat2API/issues',
+    description: 'Quota2API Web & OpenAI-compatible API proxy server (shared codebase with Quota2API Desktop)',
+    keywords: ['quota2api', 'openai', 'proxy', 'ai', 'llm', 'deepseek', 'kimi', 'qwen', 'glm', 'minimax'],
+    homepage: 'https://github.com/margrop/Quota2API',
+    repository: { type: 'git', url: 'git+https://github.com/margrop/Quota2API.git' },
+    bugs: 'https://github.com/margrop/Quota2API/issues',
     license: 'MIT',
-    bin: { chat2api: 'bin/chat2api.js' },
+    bin: { quota2api: 'bin/quota2api.js' },
     files: ['bin', 'web', 'renderer', 'extension', 'README.md', 'LICENSE'],
     engines: { node: '>=18.18.0' },
   })
 
   fs.mkdirSync(DIST, { recursive: true })
   run('npm', ['pack', '--pack-destination', DIST], { cwd: out })
-  log(`npm 包已生成：dist/margrop-chat2api-${version}.tgz`)
+  log(`npm 包已生成：dist/margrop-quota2api-${version}.tgz`)
 }
 
 function buildFnos() {
@@ -230,7 +230,7 @@ function buildFnos() {
     }
   }
   run('fnpack', fnpackArgs, { cwd: stage })
-  const out = path.join(DIST, `Chat2API-FnOS-${version}-${arch}.fpk`)
+  const out = path.join(DIST, `Quota2API-FnOS-${version}-${arch}.fpk`)
   fs.renameSync(builtFpk, out)
   log(`飞牛OS 安装包已生成：${path.relative(ROOT, out)}`)
 }
@@ -337,7 +337,7 @@ function buildSynology() {
   )
 
   fs.mkdirSync(DIST, { recursive: true })
-  const out = path.join(DIST, `Chat2API-Synology-${version}${image ? `-${image.arch}` : ''}.spk`)
+  const out = path.join(DIST, `Quota2API-Synology-${version}${image ? `-${image.arch}` : ''}.spk`)
   const entries = ['INFO', 'package.tgz', 'scripts', 'conf', 'PACKAGE_ICON.PNG', 'PACKAGE_ICON_256.PNG']
   run('tar', ['-cf', out, ...entries], { cwd: stage, ...tarEnv })
   verifySpk(out, [
@@ -360,7 +360,7 @@ function buildQnap() {
   copy(path.join(PACKAGING, 'docker', 'docker-container.sh'), path.join(stage, 'shared', 'docker-container.sh'))
   fs.writeFileSync(path.join(stage, 'shared', 'image-tag'), `${version}\n`)
   fs.chmodSync(path.join(stage, 'shared', 'docker-container.sh'), 0o755)
-  fs.chmodSync(path.join(stage, 'shared', 'chat2api.sh'), 0o755)
+  fs.chmodSync(path.join(stage, 'shared', 'quota2api.sh'), 0o755)
   fs.chmodSync(path.join(stage, 'package_routines'), 0o755)
 
   const image = bundledImage()
@@ -383,23 +383,23 @@ function buildQnap() {
   const built = fs.readdirSync(path.join(stage, 'build')).filter((file) => file.endsWith('.qpkg'))
   if (built.length !== 1) throw new Error(`qbuild 应生成 1 个 qpkg，实际 ${built.length} 个`)
   const builtFile = path.join(stage, 'build', built[0])
-  const expectedName = `chat2api_${qVer}${image ? `_${image.qnap}` : ''}.qpkg`
+  const expectedName = `quota2api_${qVer}${image ? `_${image.qnap}` : ''}.qpkg`
   verifyQpkg(builtFile, expectedName, qVer)
   if (image && fs.statSync(builtFile).size < fs.statSync(image.file).size * 0.9) {
     throw new Error(`QPKG 远小于内置镜像，镜像归档没有进入安装包：${builtFile}`)
   }
 
   fs.mkdirSync(DIST, { recursive: true })
-  const out = path.join(DIST, `Chat2API-QNAP-${version}${image ? `-${image.arch}` : ''}.qpkg`)
+  const out = path.join(DIST, `Quota2API-QNAP-${version}${image ? `-${image.arch}` : ''}.qpkg`)
   fs.renameSync(builtFile, out)
   log(`威联通套件已生成：${path.relative(ROOT, out)}`)
 }
 
 function buildExtension() {
   fs.mkdirSync(DIST, { recursive: true })
-  const outZip = path.join(DIST, `Chat2API-Browser-Extension-${version}.zip`)
+  const outZip = path.join(DIST, `Quota2API-Browser-Extension-${version}.zip`)
   run(process.execPath, [path.join(ROOT, 'scripts', 'build-extension.js'), outZip], {
-    env: { CHAT2API_VERSION: version },
+    env: { QUOTA2API_VERSION: version },
   })
   log(`浏览器扩展包已生成：${path.relative(ROOT, outZip)}`)
 }

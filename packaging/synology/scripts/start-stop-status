@@ -3,10 +3,10 @@
 # 容器由 conf/resource 的 docker-project 资源随套件启停，这里通过 /health 接口探测服务状态。
 set -eu
 
-CHAT2API_HOST_PORT=8080
+QUOTA2API_HOST_PORT=8080
 
 responding() {
-    body="$(curl -sf --max-time 5 "http://127.0.0.1:${CHAT2API_HOST_PORT}/health" 2>/dev/null)" || return 1
+    body="$(curl -sf --max-time 5 "http://127.0.0.1:${QUOTA2API_HOST_PORT}/health" 2>/dev/null)" || return 1
     case "$body" in
         *'"status":"running"'* | *'"status":"ok"'*) return 0 ;;
         *) return 1 ;;
@@ -28,7 +28,7 @@ wait_responding() {
 case "${1:-status}" in
     start)
         if ! wait_responding; then
-            echo "Chat2API 容器未在预期时间内响应，请在 Container Manager 的「项目」中查看 chat2api 日志。"
+            echo "Quota2API 容器未在预期时间内响应，请在 Container Manager 的「项目」中查看 quota2api 日志。"
             exit 1
         fi
         ;;
