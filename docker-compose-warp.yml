@@ -1,0 +1,56 @@
+services:
+  warp:
+    image: caomingjun/warp
+    container_name: chat2api-warp
+    restart: unless-stopped
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      WARP_SLEEP: "5"
+    cap_add:
+      - MKNOD
+      - AUDIT_WRITE
+      - NET_ADMIN
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv4.conf.all.src_valid_mark: "1"
+    volumes:
+      - ./warpdata:/var/lib/cloudflare-warp
+    networks:
+      - chat2api_internal
+    healthcheck:
+      test: ["CMD", "curl", "-f", "-s", "https://www.cloudflare.com/cdn-cgi/trace"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  chat2api:
+    image: ghcr.io/margrop/chat2api:latest
+    container_name: chat2api
+    restart: unless-stopped
+    ports:
+      - "${CHAT2API_PORT:-8080}:8080"
+    environment:
+      CHAT2API_HOST: "0.0.0.0"
+      CHAT2API_PORT: "8080"
+      CHAT2API_DATA_DIR: "/data"
+      CHAT2API_PROXY_AUTO_START: "true"
+      # Route outbound upstream requests through the Cloudflare WARP SOCKS5 proxy
+      # (comma-separated URLs are supported for multi-proxy pool rotation)
+      CHAT2API_PROXY_URLS: "${CHAT2API_PROXY_URLS:-socks5://warp:1080}"
+      # Recommended when exposing the Web UI outside localhost:
+      CHAT2API_WEB_PASSWORD: "${CHAT2API_WEB_PASSWORD:-}"
+      # Optional: encrypt /data/data.json at rest using AES-256-GCM:
+      CHAT2API_ENCRYPTION_KEY: "${CHAT2API_ENCRYPTION_KEY:-}"
+    depends_on:
+      warp:
+        condition: service_healthy
+    networks:
+      - chat2api_internal
+    volumes:
+      - ./data:/data
+
+networks:
+  chat2api_internal:
+    driver: bridge

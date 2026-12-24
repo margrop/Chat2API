@@ -44,6 +44,10 @@ export const IpcChannels = {
   ACCOUNTS_VALIDATE_TOKEN: 'accounts:validateToken',
   ACCOUNTS_GET_CREDITS: 'accounts:getCredits',
   ACCOUNTS_CLEAR_CHATS: 'accounts:clearChats',
+  ACCOUNTS_BATCH_IMPORT: 'accounts:batchImport',
+  ACCOUNTS_CLEAR_INVALID: 'accounts:clearInvalid',
+  ACCOUNTS_GET_COOLDOWNS: 'accounts:getCooldowns',
+  ACCOUNTS_CLEAR_COOLDOWN: 'accounts:clearCooldown',
 
   OAUTH_START_LOGIN: 'oauth:startLogin',
   OAUTH_CANCEL_LOGIN: 'oauth:cancelLogin',

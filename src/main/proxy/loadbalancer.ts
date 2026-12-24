@@ -6,6 +6,7 @@
 import { Account, Provider, LoadBalanceStrategy } from '../store/types'
 import { AccountSelection } from './types'
 import { storeManager } from '../store/store'
+import { modelCooldownManager, type ActiveModelCooldown, type MarkRateLimitedOptions } from './utils/modelCooldown'
 import {
   AUTO_MODEL_ID,
   interleaveCandidatesByProvider,
@@ -44,6 +45,38 @@ export class LoadBalancer {
    */
   clearAccountFailure(accountId: string): void {
     this.failedAccounts.delete(accountId)
+  }
+
+  /**
+   * Mark a specific (accountId, model) pair as rate-limited (429 cooldown)
+   */
+  markAccountModelRateLimited(
+    accountId: string,
+    model: string,
+    options: MarkRateLimitedOptions = {}
+  ): void {
+    const config = storeManager.getConfig()
+    const defaultCooldownSeconds =
+      options.defaultCooldownSeconds ??
+      (typeof config.rateLimitCooldownSeconds === 'number' && config.rateLimitCooldownSeconds > 0
+        ? config.rateLimitCooldownSeconds
+        : 60)
+    modelCooldownManager.markRateLimited(accountId, model, {
+      ...options,
+      defaultCooldownSeconds,
+    })
+  }
+
+  isAccountModelInCooldown(accountId: string, model: string): boolean {
+    return modelCooldownManager.isInCooldown(accountId, model)
+  }
+
+  clearAccountModelCooldown(accountId: string, model?: string): void {
+    modelCooldownManager.clearCooldown(accountId, model)
+  }
+
+  getActiveModelCooldowns(accountId?: string): ActiveModelCooldown[] {
+    return modelCooldownManager.getActiveCooldowns(accountId)
   }
 
   /**
@@ -147,6 +180,10 @@ export class LoadBalancer {
         .filter(account => this.isAccountAvailable(account))
         .filter(account => !excludeAccountIds || !excludeAccountIds.has(account.id))
         .filter(account => !excludeFailed || !this.isAccountInFailure(account.id))
+        .filter(account =>
+          !modelCooldownManager.isInCooldown(account.id, resolvedActualModel!) &&
+          !modelCooldownManager.isInCooldown(account.id, model)
+        )
 
       console.log(`[LoadBalancer] Provider ${provider.name} (${provider.id}) has ${accounts.length} available accounts`)
 

@@ -165,6 +165,34 @@ interface AccountsAPI {
     expiresAt?: number // Credit reset timestamp (milliseconds)
   } | null>
   clearChats: (accountId: string) => Promise<{ success: boolean; error?: string }>
+  batchImport: (data: {
+    providerId: string
+    rawInput: string
+    namePrefix?: string
+    skipDuplicates?: boolean
+  }) => Promise<{
+    imported: Account[]
+    skippedDuplicates: number
+    failedLines: Array<{ line: number; reason: string }>
+  }>
+  clearInvalid: (options?: {
+    providerId?: string
+    mode?: 'delete' | 'disable'
+  }) => Promise<{
+    affectedCount: number
+    affectedIds: string[]
+  }>
+  getCooldowns: (accountId?: string) => Promise<Array<{
+    accountId: string
+    providerId?: string
+    model: string
+    clearsAt: number
+    cooldownSeconds: number
+    recordedAt: number
+    remainingSeconds: number
+    reason?: string
+  }>>
+  clearCooldown: (accountId: string, model?: string) => Promise<boolean>
 }
 
 interface OAuthAPI {

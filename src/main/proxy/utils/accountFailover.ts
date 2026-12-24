@@ -10,6 +10,7 @@ import { loadBalancer } from '../loadbalancer'
 import { proxyStatusManager } from '../status'
 import { AccountSelection, ChatCompletionRequest, ForwardResult, ProxyContext } from '../types'
 import { isAuthFailure } from './errorClassification'
+import { isRateLimitError } from './modelCooldown'
 
 export const MAX_ACCOUNT_FAILOVER_ATTEMPTS = 5
 
@@ -70,23 +71,36 @@ export async function executeWithAccountFailover(
     )
 
     if (result.success) {
+      loadBalancer.clearAccountModelCooldown(account.id, actualModel)
       return { result, account, provider, actualModel }
     }
 
     const authFailed = isAuthFailure(result.status, result.error)
+    const rateLimited = !authFailed && isRateLimitError(result.status, result.error)
     if (authFailed) {
       loadBalancer.markAccountFailed(account.id, true)
       storeManager.updateAccount(account.id, {
         status: 'expired',
         errorMessage: result.error || 'Authorization Failed',
       })
+    } else if (rateLimited) {
+      loadBalancer.markAccountModelRateLimited(account.id, actualModel, {
+        providerId: provider.id,
+        errorMessage: result.error,
+      })
+      if (params.request.model && params.request.model !== actualModel) {
+        loadBalancer.markAccountModelRateLimited(account.id, params.request.model, {
+          providerId: provider.id,
+          errorMessage: result.error,
+        })
+      }
     } else if (result.status && result.status >= 400 && result.status !== 429) {
       loadBalancer.markAccountFailed(account.id)
     }
 
     const canFailover =
       attempt < MAX_ACCOUNT_FAILOVER_ATTEMPTS - 1 &&
-      (authFailed || !result.status || result.status === 429 || result.status >= 500)
+      (authFailed || rateLimited || !result.status || result.status === 429 || result.status >= 500)
 
     if (!canFailover) {
       break
