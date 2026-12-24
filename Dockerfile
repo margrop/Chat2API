@@ -12,6 +12,7 @@ RUN npm ci --ignore-scripts
 COPY tsconfig.json tsconfig.node.json vite.renderer.config.ts tailwind.config.js postcss.config.js ./
 COPY scripts ./scripts
 COPY src ./src
+COPY extension ./extension
 COPY sha3_wasm_bg.7b9ca65ddd.wasm ./
 
 RUN npm run build:web
@@ -30,6 +31,7 @@ ENV NODE_ENV=production \
 
 COPY --from=builder /app/out/web/server.cjs ./out/web/server.cjs
 COPY --from=builder /app/out/renderer ./out/renderer
+COPY --from=builder /app/out/extension ./out/extension
 COPY --from=builder /app/sha3_wasm_bg.7b9ca65ddd.wasm ./sha3_wasm_bg.7b9ca65ddd.wasm
 COPY --from=builder /app/package.json ./package.json
 

@@ -168,4 +168,143 @@ describe('Standalone Web / Docker Server E2E', () => {
     const restartedModels = await fetch(`${baseUrl}/v1/models`)
     assert.equal(restartedModels.status, 200)
   })
+
+  it('supports cURL parsing over RPC and Web OAuth callback sessions with CORS, SSE broadcast, and autoSave', async () => {
+    // 1. Parse cURL via RPC
+    const parseRes = await fetch(`${baseUrl}/api/web/rpc`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+      body: JSON.stringify({
+        channel: IpcChannels.OAUTH_PARSE_CURL,
+        args: [{
+          curlCommand: "curl 'https://chat.deepseek.com/api/v0/users/current' -H 'authorization: Bearer ds_e2e_tok'",
+          providerType: 'deepseek',
+        }],
+      }),
+    })
+    assert.equal(parseRes.status, 200)
+    const parseJson = (await parseRes.json()) as { ok: boolean; result: { success: boolean; credentials: Record<string, string> } }
+    assert.equal(parseJson.ok, true)
+    assert.equal(parseJson.result.success, true)
+    assert.equal(parseJson.result.credentials.token, 'ds_e2e_tok')
+
+    // 2. Create one-time OAuth callback session
+    const sessionRes = await fetch(`${baseUrl}/api/web/oauth/session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+      body: JSON.stringify({ providerId: 'deepseek', providerType: 'deepseek' }),
+    })
+    assert.equal(sessionRes.status, 200)
+    const sessionJson = (await sessionRes.json()) as {
+      ok: boolean
+      sessionId: string
+      callbackToken: string
+      callbackUrl: string
+      loginUrl: string
+    }
+    assert.equal(sessionJson.ok, true)
+    assert.ok(sessionJson.sessionId)
+    assert.ok(sessionJson.callbackUrl.includes('/api/web/oauth/callback'))
+    assert.equal(sessionJson.loginUrl, 'https://chat.deepseek.com')
+
+    // 3. CORS preflight on /api/web/oauth/callback
+    const optionsRes = await fetch(`${baseUrl}/api/web/oauth/callback`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'chrome-extension://abcdefghijklmnop' },
+    })
+    assert.equal(optionsRes.status, 204)
+    assert.equal(optionsRes.headers.get('access-control-allow-origin'), 'chrome-extension://abcdefghijklmnop')
+
+    // 4. Reject invalid callback token
+    const badCb = await fetch(`${baseUrl}/api/web/oauth/callback?session=${sessionJson.sessionId}&token=wrong`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ providerType: 'deepseek', localStorage: { userToken: '{"value":"tok"}' } }),
+    })
+    assert.equal(badCb.status, 401)
+
+    // 5. Valid callback with one-time session token succeeds and broadcasts OAUTH_CALLBACK
+    let sseReceived: any = null
+    const sseAbort = new AbortController()
+    const ssePromise = fetch(`${baseUrl}/api/web/events`, {
+      headers: { Cookie: sessionCookie },
+      signal: sseAbort.signal,
+    }).then(async (res) => {
+      const reader = res.body?.getReader()
+      if (!reader) return
+      const decoder = new TextDecoder()
+      let buffer = ''
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() || ''
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const payload = JSON.parse(line.slice(6))
+            if (payload.channel === IpcChannels.OAUTH_CALLBACK) {
+              sseReceived = payload.args?.[0]
+              sseAbort.abort()
+              return
+            }
+          }
+        }
+      }
+    }).catch(() => {})
+
+    // Give SSE connection a moment to register
+    await new Promise((r) => setTimeout(r, 80))
+
+    const goodCb = await fetch(sessionJson.callbackUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'chrome-extension://abcdefghijklmnop',
+      },
+      body: JSON.stringify({
+        localStorage: { userToken: JSON.stringify({ value: 'ds_cb_synced_999' }) },
+        skipValidation: true,
+      }),
+    })
+    assert.equal(goodCb.status, 200)
+    const goodCbJson = (await goodCb.json()) as { ok: boolean; credentials: Record<string, string> }
+    assert.equal(goodCbJson.ok, true)
+    assert.equal(goodCbJson.credentials.token, 'ds_cb_synced_999')
+
+    await Promise.race([ssePromise, new Promise((r) => setTimeout(r, 500))])
+    sseAbort.abort()
+    assert.ok(sseReceived, 'Expected OAUTH_CALLBACK event over SSE')
+    assert.equal(sseReceived.sessionId, sessionJson.sessionId)
+    assert.equal(sseReceived.credentials.token, 'ds_cb_synced_999')
+
+    // 6. One-time session token cannot be reused
+    const replayCb = await fetch(sessionJson.callbackUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ localStorage: { userToken: 'replay' }, skipValidation: true }),
+    })
+    assert.equal(replayCb.status, 401)
+
+    // 7. Direct callback with Web password Bearer token + autoSave creates account
+    const autoSaveCb = await fetch(`${baseUrl}/api/web/oauth/callback`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${password}`,
+      },
+      body: JSON.stringify({
+        providerId: 'glm',
+        providerType: 'glm',
+        cookies: { chatglm_refresh_token: 'glm_autosave_tok' },
+        accountName: 'GLM Extension Account',
+        autoSave: true,
+        skipValidation: true,
+      }),
+    })
+    assert.equal(autoSaveCb.status, 200)
+    const autoSaveJson = (await autoSaveCb.json()) as { ok: boolean; savedAccountId?: string }
+    assert.equal(autoSaveJson.ok, true)
+    assert.ok(autoSaveJson.savedAccountId)
+  })
 })

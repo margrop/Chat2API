@@ -164,10 +164,19 @@ jobs:
           cat "$data/server.log"
           exit 1
 
+      - name: Build browser extension zip
+        run: node scripts/package/build.mjs extension
+
       - uses: actions/upload-artifact@v4
         with:
           name: package-npm
           path: dist/margrop-chat2api-*.tgz
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-extension
+          path: dist/Chat2API-Browser-Extension-*.zip
           if-no-files-found: error
 
   # 独立 Job：使用 npm Trusted Publishing（OIDC），需在 npmjs.com 包设置中登记本仓库 release.yml；

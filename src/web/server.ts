@@ -30,6 +30,11 @@ import { proxyServer } from '../main/proxy/server'
 import { storeManager } from '../main/store/store'
 import { checkinManager } from '../main/checkin'
 import { accountHealthManager } from '../main/health/AccountHealthManager'
+import { IpcChannels } from '../shared/ipcChannels'
+import { oauthManager } from '../main/oauth/manager'
+import { getTokenExtractionConfig } from '../main/oauth/tokenExtractionConfig'
+import { detectProviderTypeFromHost, extractCredentialsForProvider } from '../main/oauth/curlParser'
+import type { ProviderType } from '../main/oauth/types'
 
 const SESSION_COOKIE_NAME = 'chat2api_web_session'
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
@@ -199,6 +204,53 @@ function serveStaticFile(staticDir: string, pathname: string, res: ServerRespons
   return true
 }
 
+interface WebOAuthSession {
+  sessionId: string
+  callbackToken: string
+  providerId: string
+  providerType: ProviderType
+  createdAt: number
+  expiresAt: number
+}
+
+const OAUTH_SESSION_TTL_MS = 15 * 60 * 1000 // 15 minutes
+const MAX_OAUTH_SESSIONS = 50
+
+function resolveRequestOrigin(req: IncomingMessage, fallbackPort: number): string {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim()
+  const proto = forwardedProto === 'https' ? 'https' : 'http'
+  const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim()
+  const host = forwardedHost || req.headers.host || `127.0.0.1:${fallbackPort}`
+  return `${proto}://${host}`
+}
+
+function buildCorsHeaders(req: IncomingMessage): Record<string, string> {
+  const origin = typeof req.headers.origin === 'string' && req.headers.origin ? req.headers.origin : '*'
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Chat2API-Token',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  }
+}
+
+function resolveExtensionZipPath(): string | null {
+  const candidates = [
+    process.env.CHAT2API_EXTENSION_ZIP,
+    path.resolve(process.cwd(), 'out/extension/chat2api-browser-extension.zip'),
+    path.resolve(__dirname, '../extension/chat2api-browser-extension.zip'),
+    path.resolve(__dirname, '../../out/extension/chat2api-browser-extension.zip'),
+  ].filter((v): v is string => Boolean(v && v.trim()))
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      return candidate
+    }
+  }
+  return null
+}
+
 export async function startWebServer(options: WebServerOptions = {}): Promise<RunningWebServer> {
   const envPort = Number(process.env.CHAT2API_PORT || process.env.PORT || 8080)
   const port = options.port ?? (Number.isFinite(envPort) && envPort >= 0 ? envPort : 8080)
@@ -233,6 +285,16 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
   const proxyHandler = proxyServer.getRequestCallback()
   const sseClients = new Set<ServerResponse>()
+  const oauthCallbackSessions = new Map<string, WebOAuthSession>()
+
+  const pruneExpiredOAuthSessions = () => {
+    const now = Date.now()
+    for (const [id, session] of oauthCallbackSessions.entries()) {
+      if (session.expiresAt <= now) {
+        oauthCallbackSessions.delete(id)
+      }
+    }
+  }
 
   const unsubscribeBroadcast = transport.subscribe((channel, args) => {
     if (sseClients.size === 0) return
@@ -270,6 +332,13 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       }
     }
 
+    const customToken = typeof req.headers['x-chat2api-token'] === 'string'
+      ? req.headers['x-chat2api-token'].trim()
+      : ''
+    if (customToken && timingSafeEquals(customToken, webPassword)) {
+      return true
+    }
+
     const cookies = parseCookies(req.headers.cookie)
     return verifySessionToken(cookies[SESSION_COOKIE_NAME], sessionSigningSecret)
   }
@@ -290,7 +359,177 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           authRequired: Boolean(webPassword),
           authenticated: isRequestAuthenticated(req),
           version: pkg.version || '1.5.3',
+          extensionAvailable: Boolean(resolveExtensionZipPath()),
         })
+        return
+      }
+
+      // Browser Extension / External OAuth Callback endpoint (CORS-enabled, supports one-time session token or Web password)
+      if (pathname === '/api/web/oauth/callback') {
+        const corsHeaders = buildCorsHeaders(req)
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204, corsHeaders)
+          res.end()
+          return
+        }
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { ok: false, error: 'Method not allowed' }, corsHeaders)
+          return
+        }
+
+        try {
+          pruneExpiredOAuthSessions()
+          const parsedUrl = new URL(rawUrl, `http://${req.headers.host || 'localhost'}`)
+          const body = await readJsonBody(req, 2 * 1024 * 1024)
+
+          const sessionId = String(body?.sessionId || parsedUrl.searchParams.get('session') || '').trim()
+          const authHeader = req.headers.authorization || ''
+          const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+          const headerToken = typeof req.headers['x-chat2api-token'] === 'string'
+            ? req.headers['x-chat2api-token'].trim()
+            : ''
+          const providedToken = String(
+            body?.token || parsedUrl.searchParams.get('token') || bearerToken || headerToken || ''
+          ).trim()
+
+          const activeSession = sessionId ? oauthCallbackSessions.get(sessionId) : undefined
+          const hasValidSessionToken = Boolean(
+            activeSession &&
+            providedToken &&
+            timingSafeEquals(providedToken, activeSession.callbackToken)
+          )
+
+          if (!hasValidSessionToken && !isRequestAuthenticated(req)) {
+            sendJson(res, 401, { ok: false, error: 'Invalid or expired callback token' }, corsHeaders)
+            return
+          }
+
+          const rawProviderType = String(
+            body?.providerType ||
+              activeSession?.providerType ||
+              detectProviderTypeFromHost(body?.url) ||
+              ''
+          ).trim() as ProviderType
+
+          if (!rawProviderType) {
+            sendJson(
+              res,
+              400,
+              { ok: false, error: 'Missing providerType and could not detect provider from URL' },
+              corsHeaders
+            )
+            return
+          }
+
+          const providerId = String(body?.providerId || activeSession?.providerId || rawProviderType).trim()
+
+          const extracted = extractCredentialsForProvider(rawProviderType, {
+            url: typeof body?.url === 'string' ? body.url : undefined,
+            headers: body?.headers && typeof body.headers === 'object' ? body.headers : undefined,
+            cookies: body?.cookies && typeof body.cookies === 'object' ? body.cookies : undefined,
+            rawCookieHeader: typeof body?.rawCookieHeader === 'string' ? body.rawCookieHeader : undefined,
+            localStorage: body?.localStorage && typeof body.localStorage === 'object' ? body.localStorage : undefined,
+            credentials: body?.credentials && typeof body.credentials === 'object' ? body.credentials : undefined,
+          })
+
+          if (!extracted.success) {
+            sendJson(
+              res,
+              400,
+              {
+                ok: false,
+                error: extracted.error || 'Failed to extract provider credentials',
+                detectedFields: extracted.detectedFields,
+                missingFields: extracted.missingFields,
+              },
+              corsHeaders
+            )
+            return
+          }
+
+          let validation: {
+            valid: boolean
+            error?: string
+            accountInfo?: { userId?: string; email?: string; name?: string }
+          } | null = null
+
+          if (body?.skipValidation !== true) {
+            try {
+              const resVal = await oauthManager.validateToken(providerId, rawProviderType, extracted.credentials)
+              validation = {
+                valid: Boolean(resVal?.valid),
+                error: resVal?.error,
+                accountInfo: resVal?.accountInfo,
+              }
+            } catch (valErr) {
+              validation = {
+                valid: false,
+                error: valErr instanceof Error ? valErr.message : String(valErr),
+              }
+            }
+          }
+
+          let savedAccountId: string | undefined
+          if (body?.autoSave === true) {
+            const accountName =
+              (typeof body?.accountName === 'string' && body.accountName.trim()) ||
+              validation?.accountInfo?.name ||
+              validation?.accountInfo?.email ||
+              `${rawProviderType}-${new Date().toISOString().slice(11, 19).replace(/:/g, '')}`
+
+            const nowTs = Date.now()
+            const newAccountId = `acc_${nowTs}_${crypto.randomBytes(4).toString('hex')}`
+            storeManager.addAccount({
+              id: newAccountId,
+              providerId,
+              name: accountName,
+              email: validation?.accountInfo?.email,
+              credentials: extracted.credentials,
+              status: 'active',
+              createdAt: nowTs,
+              updatedAt: nowTs,
+              requestCount: 0,
+              todayUsed: 0,
+            })
+            savedAccountId = newAccountId
+          }
+
+          if (activeSession) {
+            oauthCallbackSessions.delete(activeSession.sessionId)
+          }
+
+          transport.broadcast(IpcChannels.OAUTH_CALLBACK, {
+            success: true,
+            providerId,
+            providerType: rawProviderType,
+            sessionId: activeSession?.sessionId || sessionId || undefined,
+            credentials: extracted.credentials,
+            accountInfo: validation?.accountInfo,
+          })
+
+          sendJson(
+            res,
+            200,
+            {
+              ok: true,
+              providerId,
+              providerType: rawProviderType,
+              sessionId: activeSession?.sessionId || sessionId || undefined,
+              credentials: extracted.credentials,
+              detectedFields: extracted.detectedFields,
+              validation,
+              savedAccountId,
+            },
+            corsHeaders
+          )
+        } catch (error) {
+          sendJson(
+            res,
+            400,
+            { ok: false, error: error instanceof Error ? error.message : String(error) },
+            corsHeaders
+          )
+        }
         return
       }
 
@@ -362,6 +601,87 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         req.on('close', () => {
           sseClients.delete(res)
         })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/api/web/oauth/session') {
+        try {
+          pruneExpiredOAuthSessions()
+          const body = await readJsonBody(req, 16 * 1024)
+          const providerType = String(body?.providerType || body?.providerId || '').trim() as ProviderType
+          const providerId = String(body?.providerId || providerType).trim()
+          if (!providerType) {
+            sendJson(res, 400, { ok: false, error: 'Missing providerType' })
+            return
+          }
+
+          // Cap active sessions to prevent unbounded memory growth
+          if (oauthCallbackSessions.size >= MAX_OAUTH_SESSIONS) {
+            const oldestKey = oauthCallbackSessions.keys().next().value
+            if (oldestKey) oauthCallbackSessions.delete(oldestKey)
+          }
+
+          const sessionId = crypto.randomBytes(12).toString('hex')
+          const callbackToken = crypto.randomBytes(24).toString('hex')
+          const now = Date.now()
+          const expiresAt = now + OAUTH_SESSION_TTL_MS
+
+          oauthCallbackSessions.set(sessionId, {
+            sessionId,
+            callbackToken,
+            providerId,
+            providerType,
+            createdAt: now,
+            expiresAt,
+          })
+
+          let origin = resolveRequestOrigin(req, port)
+          if (typeof body?.publicBaseUrl === 'string' && body.publicBaseUrl.trim()) {
+            try {
+              const parsed = new URL(body.publicBaseUrl.trim())
+              if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                origin = parsed.origin
+              }
+            } catch {
+              // ignore invalid override
+            }
+          }
+
+          const callbackUrl = `${origin}/api/web/oauth/callback?session=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(callbackToken)}`
+          const extractionConfig = getTokenExtractionConfig(providerType)
+
+          sendJson(res, 200, {
+            ok: true,
+            sessionId,
+            callbackToken,
+            callbackUrl,
+            providerId,
+            providerType,
+            loginUrl: extractionConfig?.loginUrl || '',
+            expiresAt,
+            extensionAvailable: Boolean(resolveExtensionZipPath()),
+          })
+        } catch (error) {
+          sendJson(res, 400, {
+            ok: false,
+            error: error instanceof Error ? error.message : 'Invalid request',
+          })
+        }
+        return
+      }
+
+      if (req.method === 'GET' && pathname === '/api/web/extension.zip') {
+        const zipPath = resolveExtensionZipPath()
+        if (!zipPath) {
+          sendJson(res, 404, { ok: false, error: 'Browser extension archive is not bundled in this build' })
+          return
+        }
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': 'attachment; filename="Chat2API-Browser-Extension.zip"',
+          'Cache-Control': 'no-cache',
+        })
+        fs.createReadStream(zipPath).pipe(res)
         return
       }
 

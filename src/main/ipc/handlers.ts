@@ -14,6 +14,7 @@ import { ProviderChecker } from '../providers/checker'
 import { CustomProviderManager } from '../providers/custom'
 import { getBuiltinProviders, getBuiltinProvider } from '../providers/builtin'
 import { oauthManager } from '../oauth/manager'
+import { parseCurlForProvider } from '../oauth/curlParser'
 import { proxyServer } from '../proxy/server'
 import { proxyStatusManager } from '../proxy/status'
 import { sessionManager } from '../proxy/sessionManager'
@@ -754,6 +755,13 @@ export async function registerCoreHandlers(
   registerHandle(IpcChannels.OAUTH_GET_STATUS, async (): Promise<string> => {
     return oauthManager.getStatus()
   })
+
+  registerHandle(
+    IpcChannels.OAUTH_PARSE_CURL,
+    async (data: { curlCommand: string; providerType?: ProviderVendor }) => {
+      return parseCurlForProvider(data?.curlCommand || '', data?.providerType as ProviderType | undefined)
+    }
+  )
 
   registerHandle(IpcChannels.LOGS_GET, async (filter?: {
     level?: LogLevel | 'all'
