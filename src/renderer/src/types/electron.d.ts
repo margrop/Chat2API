@@ -192,6 +192,15 @@ interface OAuthAPI {
   startInAppLogin: (providerId: string, providerType: ProviderVendor, timeout?: number) => Promise<OAuthResult>
   cancelInAppLogin: () => Promise<void>
   isInAppLoginOpen: () => Promise<boolean>
+  parseCurl: (curlCommand: string, providerType?: ProviderVendor) => Promise<{
+    success: boolean
+    providerType?: ProviderVendor
+    detectedProviderType?: ProviderVendor
+    credentials: Record<string, string>
+    detectedFields: string[]
+    missingFields: string[]
+    error?: string
+  }>
   onCallback: (callback: (result: OAuthResult) => void) => () => void
   onProgress: (callback: (event: {
     status: 'idle' | 'pending' | 'success' | 'error' | 'cancelled'
@@ -530,6 +539,7 @@ interface ToolCallingAPI {
 }
 
 interface ElectronAPI {
+  isWeb?: boolean
   proxy: ProxyAPI
   store: StoreAPI
   providers: ProvidersAPI

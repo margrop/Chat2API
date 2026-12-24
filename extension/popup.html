@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat2API Credential Sync</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <img src="icons/icon48.png" alt="Chat2API" class="logo" />
+      <div>
+        <h1 class="title">Chat2API Sync</h1>
+        <p class="subtitle" id="subtitle">Sync web AI login to Chat2API Web</p>
+      </div>
+    </header>
+
+    <section class="card" id="providerCard">
+      <div class="row-between">
+        <span class="label" id="labelCurrentTab">Current Tab</span>
+        <span class="badge badge-neutral" id="providerBadge">Detecting...</span>
+      </div>
+      <p class="hint" id="providerHint"></p>
+    </section>
+
+    <section class="form">
+      <div class="field">
+        <label for="callbackOrServer" id="labelTarget">Callback URL or Server URL</label>
+        <input
+          id="callbackOrServer"
+          type="text"
+          placeholder="http://192.168.1.10:8080/api/web/oauth/callback?session=..."
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="field">
+        <label for="authToken" id="labelToken">Web Password / Token (optional if included in Callback URL)</label>
+        <input
+          id="authToken"
+          type="password"
+          placeholder="CHAT2API_WEB_PASSWORD"
+          autocomplete="off"
+        />
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="autoSave" />
+        <span id="labelAutoSave">Directly save as new account on server</span>
+      </label>
+
+      <button id="syncBtn" class="btn-primary" disabled>Sync Credentials</button>
+    </section>
+
+    <div id="statusBox" class="status hidden"></div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

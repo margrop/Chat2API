@@ -102,6 +102,10 @@ function buildBundle() {
   fs.mkdirSync(path.join(BUNDLE, 'web'), { recursive: true })
   fs.copyFileSync(serverBundle, path.join(BUNDLE, 'web', 'server.cjs'))
   copy(rendererDir, path.join(BUNDLE, 'renderer'))
+  const extensionDir = path.join(ROOT, 'out', 'extension')
+  if (fs.existsSync(extensionDir)) {
+    copy(extensionDir, path.join(BUNDLE, 'extension'))
+  }
   if (fs.existsSync(path.join(ROOT, 'LICENSE'))) {
     fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(BUNDLE, 'LICENSE'))
   }
@@ -132,6 +136,9 @@ function buildNpm() {
 
   copy(path.join(BUNDLE, 'web'), path.join(out, 'web'))
   copy(path.join(BUNDLE, 'renderer'), path.join(out, 'renderer'))
+  if (fs.existsSync(path.join(BUNDLE, 'extension'))) {
+    copy(path.join(BUNDLE, 'extension'), path.join(out, 'extension'))
+  }
   copy(path.join(PACKAGING, 'npm', 'bin'), path.join(out, 'bin'))
   fs.chmodSync(path.join(out, 'bin', 'chat2api.js'), 0o755)
   fs.copyFileSync(path.join(PACKAGING, 'npm', 'README.md'), path.join(out, 'README.md'))
@@ -149,7 +156,7 @@ function buildNpm() {
     bugs: 'https://github.com/margrop/Chat2API/issues',
     license: 'MIT',
     bin: { chat2api: 'bin/chat2api.js' },
-    files: ['bin', 'web', 'renderer', 'README.md', 'LICENSE'],
+    files: ['bin', 'web', 'renderer', 'extension', 'README.md', 'LICENSE'],
     engines: { node: '>=18.18.0' },
   })
 
@@ -388,7 +395,16 @@ function buildQnap() {
   log(`威联通套件已生成：${path.relative(ROOT, out)}`)
 }
 
-const commands = { bundle: buildBundle, npm: buildNpm, fnos: buildFnos, synology: buildSynology, qnap: buildQnap }
+function buildExtension() {
+  fs.mkdirSync(DIST, { recursive: true })
+  const outZip = path.join(DIST, `Chat2API-Browser-Extension-${version}.zip`)
+  run(process.execPath, [path.join(ROOT, 'scripts', 'build-extension.js'), outZip], {
+    env: { CHAT2API_VERSION: version },
+  })
+  log(`浏览器扩展包已生成：${path.relative(ROOT, outZip)}`)
+}
+
+const commands = { bundle: buildBundle, npm: buildNpm, fnos: buildFnos, synology: buildSynology, qnap: buildQnap, extension: buildExtension }
 const isDirectRun = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
 if (isDirectRun) {
   if (!commands[command]) {

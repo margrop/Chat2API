@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "Chat2API Credential Sync",
+  "version": "1.6.0",
+  "description": "One-click sync of AI web session cookies and localStorage tokens to your self-hosted Chat2API Web server.",
+  "permissions": [
+    "cookies",
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.kimi.com/*",
+    "https://*.deepseek.com/*",
+    "https://*.chatglm.cn/*",
+    "https://*.qianwen.com/*",
+    "https://*.tongyi.aliyun.com/*",
+    "https://*.aliyun.com/*",
+    "https://*.minimaxi.com/*",
+    "https://*.z.ai/*",
+    "https://*.xiaomimimo.com/*",
+    "https://*.xiaomi.com/*",
+    "https://*.qwen.ai/*",
+    "https://*.perplexity.ai/*",
+    "https://*.modelscope.cn/*",
+    "https://*.longcat.chat/*",
+    "https://*.quwork.cn/*",
+    "https://*.codebuddy.cn/*",
+    "https://*.workbuddy.cn/*",
+    "https://*.trae.cn/*",
+    "https://*.qoder.cn/*",
+    "https://*.qoder.com/*",
+    "https://*.doubao.com/*",
+    "http://*/*",
+    "https://*/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Chat2API Credential Sync",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

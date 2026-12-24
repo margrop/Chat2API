@@ -30,6 +30,7 @@ import {
   Check
 } from 'lucide-react'
 import type { Provider, CredentialField, Account, BuiltinProviderConfig, ProviderVendor } from '@/types/electron'
+import { CurlImportPanel, WebOAuthCallbackPanel } from './WebOAuthAndCurlPanel'
 
 /**
  * Map OAuth credentials to provider credential field names
@@ -181,7 +182,11 @@ export function AddAccountDialog({
   const isEditing = !!editingAccount
   const builtinProvider = provider as BuiltinProviderConfig | null
   const credentialFields: CredentialField[] = builtinProvider?.credentialFields || getDefaultCredentialFields(provider?.authType, t)
-  const supportsOAuth = provider && ['deepseek', 'glm', 'kimi', 'mimo', 'minimax', 'qwen', 'qwen-ai', 'zai', 'perplexity'].includes(provider.id)
+  const isWebMode = Boolean(window.electronAPI?.isWeb)
+  const supportsOAuth = provider && [
+    'deepseek', 'glm', 'kimi', 'mimo', 'minimax', 'qwen', 'qwen-ai', 'zai', 'perplexity',
+    'modelscope', 'longcat', 'quwork', 'workbuddy', 'trae', 'qoder', 'doubao'
+  ].includes(provider.id)
 
   useEffect(() => {
     if (open) {
@@ -389,9 +394,10 @@ export function AddAccountDialog({
 
             {supportsOAuth && !isEditing && (
               <Tabs value={activeTab} onValueChange={setActiveTab}>
-                <TabsList className="grid w-full grid-cols-2">
+                <TabsList className="grid w-full grid-cols-3">
                   <TabsTrigger value="manual">{t('providers.manualInput')}</TabsTrigger>
                   <TabsTrigger value="oauth">{t('providers.oauthLogin')}</TabsTrigger>
+                  <TabsTrigger value="curl">{t('providers.curlImport')}</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="manual" className="mt-4">
@@ -405,37 +411,65 @@ export function AddAccountDialog({
                 </TabsContent>
 
                 <TabsContent value="oauth" className="mt-4">
-                  <div className="flex flex-col items-center justify-center py-6 space-y-4">
-                    <div className="text-center">
-                      <p className="text-sm text-muted-foreground mb-4">
-                        {t('providers.clickToOpenOAuth')}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {t('providers.oauthAutoCapture')}
-                      </p>
-                    </div>
-                    <Button 
-                      onClick={handleOpenOAuthBrowser}
-                      disabled={isOAuthLoading}
-                    >
-                      {isOAuthLoading ? (
-                        <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          {oauthStatus || t('providers.loggingIn')}
-                        </>
-                      ) : (
-                        <>
-                          <ExternalLink className="mr-2 h-4 w-4" />
-                          {t('providers.openOAuthLogin')}
-                        </>
+                  {isWebMode ? (
+                    <WebOAuthCallbackPanel
+                      providerId={provider.id}
+                      onCredentialsReceived={(receivedCredentials, accountInfo) => {
+                        const mappedCredentials = mapOAuthCredentials(provider.id, receivedCredentials)
+                        setCredentials(prev => ({ ...prev, ...mappedCredentials }))
+                        if (!name && accountInfo?.name) {
+                          setName(accountInfo.name)
+                        }
+                        setValidationResult({
+                          valid: true,
+                          userInfo: accountInfo,
+                        })
+                      }}
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center py-6 space-y-4">
+                      <div className="text-center">
+                        <p className="text-sm text-muted-foreground mb-4">
+                          {t('providers.clickToOpenOAuth')}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {t('providers.oauthAutoCapture')}
+                        </p>
+                      </div>
+                      <Button 
+                        onClick={handleOpenOAuthBrowser}
+                        disabled={isOAuthLoading}
+                      >
+                        {isOAuthLoading ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            {oauthStatus || t('providers.loggingIn')}
+                          </>
+                        ) : (
+                          <>
+                            <ExternalLink className="mr-2 h-4 w-4" />
+                            {t('providers.openOAuthLogin')}
+                          </>
+                        )}
+                      </Button>
+                      {oauthStatus && !isOAuthLoading && (
+                        <p className={`text-sm ${validationResult.valid ? 'text-green-600' : 'text-red-500'}`}>
+                          {oauthStatus}
+                        </p>
                       )}
-                    </Button>
-                    {oauthStatus && !isOAuthLoading && (
-                      <p className={`text-sm ${validationResult.valid ? 'text-green-600' : 'text-red-500'}`}>
-                        {oauthStatus}
-                      </p>
-                    )}
-                  </div>
+                    </div>
+                  )}
+                </TabsContent>
+
+                <TabsContent value="curl" className="mt-4">
+                  <CurlImportPanel
+                    providerId={provider.id}
+                    onCredentialsParsed={(parsedCredentials) => {
+                      const mappedCredentials = mapOAuthCredentials(provider.id, parsedCredentials)
+                      setCredentials(prev => ({ ...prev, ...mappedCredentials }))
+                      setValidationResult({})
+                    }}
+                  />
                 </TabsContent>
               </Tabs>
             )}

@@ -16,7 +16,8 @@
     "build": "npm run check:source-artifacts && electron-vite build",
     "build:web:renderer": "vite build --config vite.renderer.config.ts",
     "build:web:server": "node scripts/build-web.js",
-    "build:web": "npm run check:source-artifacts && npm run build:web:renderer && npm run build:web:server",
+    "build:extension": "node scripts/build-extension.js",
+    "build:web": "npm run check:source-artifacts && npm run build:web:renderer && npm run build:web:server && npm run build:extension",
     "start:web": "node out/web/server.cjs",
     "preview": "electron-vite preview",
     "start": "electron-vite preview",
@@ -41,7 +42,8 @@
     "package:npm": "node scripts/package/build.mjs npm",
     "package:fnos": "node scripts/package/build.mjs fnos",
     "package:synology": "node scripts/package/build.mjs synology",
-    "package:qnap": "node scripts/package/build.mjs qnap"
+    "package:qnap": "node scripts/package/build.mjs qnap",
+    "package:extension": "node scripts/package/build.mjs extension"
   },
   "dependencies": {
     "@koa/router": "^15.3.0",

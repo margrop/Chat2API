@@ -324,6 +324,7 @@ export interface OAuthResult {
   success: boolean
   providerId?: string
   providerType?: ProviderVendor
+  sessionId?: string
   credentials?: Record<string, string>
   account?: Account
   accountInfo?: {
@@ -331,6 +332,16 @@ export interface OAuthResult {
     email?: string
     name?: string
   }
+  error?: string
+}
+
+export interface CurlParseResult {
+  success: boolean
+  providerType?: ProviderVendor
+  detectedProviderType?: ProviderVendor
+  credentials: Record<string, string>
+  detectedFields: string[]
+  missingFields: string[]
   error?: string
 }
 

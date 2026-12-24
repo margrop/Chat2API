@@ -16,6 +16,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Check, Plus, ArrowRight, Loader2, ExternalLink, AlertCircle, CheckCircle2, ArrowLeft, Info, Eye, EyeOff, Copy } from 'lucide-react'
 import type { BuiltinProviderConfig, ProviderVendor } from '@/types/electron'
+import { CurlImportPanel, WebOAuthCallbackPanel } from './WebOAuthAndCurlPanel'
 import { cn } from '@/lib/utils'
 import deepseekIcon from '@/assets/providers/deepseek.svg'
 import glmIcon from '@/assets/providers/glm.svg'
@@ -780,11 +781,12 @@ export function AddProviderDialog({
       <div className="border-t pt-4">
         <h4 className="text-sm font-medium mb-3">{t('providers.credentials')}</h4>
         
-        {supportsOAuth ? (
+        {supportsOAuth && selectedProviderData ? (
           <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="manual">{t('providers.manualInput')}</TabsTrigger>
               <TabsTrigger value="oauth">{t('providers.oauthLogin')}</TabsTrigger>
+              <TabsTrigger value="curl">{t('providers.curlImport')}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="manual" className="mt-4">
@@ -792,37 +794,62 @@ export function AddProviderDialog({
             </TabsContent>
 
             <TabsContent value="oauth" className="mt-4">
-              <div className="flex flex-col items-center justify-center py-6 space-y-4">
-                <div className="text-center">
-                  <p className="text-sm text-muted-foreground mb-4">
-                    {t('providers.clickToOpenOAuth')}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {t('providers.oauthAutoCapture')}
-                  </p>
-                </div>
-                <Button 
-                  onClick={handleOpenOAuthBrowser}
-                  disabled={isOAuthLoading}
-                >
-                  {isOAuthLoading ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      {oauthStatus || t('providers.loggingIn')}
-                    </>
-                  ) : (
-                    <>
-                      <ExternalLink className="mr-2 h-4 w-4" />
-                      {t('providers.openOAuthLogin')}
-                    </>
+              {window.electronAPI?.isWeb ? (
+                <WebOAuthCallbackPanel
+                  providerId={selectedProviderData.id}
+                  onCredentialsReceived={(receivedCredentials, accountInfo) => {
+                    const mappedCredentials = mapOAuthCredentials(selectedProviderData.id, receivedCredentials)
+                    setCredentials(prev => ({ ...prev, ...mappedCredentials }))
+                    setValidationResult({
+                      valid: true,
+                      userInfo: accountInfo,
+                    })
+                  }}
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center py-6 space-y-4">
+                  <div className="text-center">
+                    <p className="text-sm text-muted-foreground mb-4">
+                      {t('providers.clickToOpenOAuth')}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t('providers.oauthAutoCapture')}
+                    </p>
+                  </div>
+                  <Button 
+                    onClick={handleOpenOAuthBrowser}
+                    disabled={isOAuthLoading}
+                  >
+                    {isOAuthLoading ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        {oauthStatus || t('providers.loggingIn')}
+                      </>
+                    ) : (
+                      <>
+                        <ExternalLink className="mr-2 h-4 w-4" />
+                        {t('providers.openOAuthLogin')}
+                      </>
+                    )}
+                  </Button>
+                  {oauthStatus && !isOAuthLoading && (
+                    <p className={`text-sm ${validationResult.valid ? 'text-green-600' : 'text-red-500'}`}>
+                      {oauthStatus}
+                    </p>
                   )}
-                </Button>
-                {oauthStatus && !isOAuthLoading && (
-                  <p className={`text-sm ${validationResult.valid ? 'text-green-600' : 'text-red-500'}`}>
-                    {oauthStatus}
-                  </p>
-                )}
-              </div>
+                </div>
+              )}
+            </TabsContent>
+
+            <TabsContent value="curl" className="mt-4">
+              <CurlImportPanel
+                providerId={selectedProviderData.id}
+                onCredentialsParsed={(parsedCredentials) => {
+                  const mappedCredentials = mapOAuthCredentials(selectedProviderData.id, parsedCredentials)
+                  setCredentials(prev => ({ ...prev, ...mappedCredentials }))
+                  setValidationResult({})
+                }}
+              />
             </TabsContent>
           </Tabs>
         ) : (

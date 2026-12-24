@@ -11,6 +11,7 @@ import type {
   ProxyStatus,
   ProviderCheckResult,
   OAuthResult,
+  CurlParseResult,
   AuthType,
   CredentialField,
   LogLevel,
@@ -370,6 +371,11 @@ export function createBridgeAPI(transport: BridgeTransport) {
       invoke(IpcChannels.OAUTH_START_IN_APP_LOGIN, { providerId, providerType, timeout }),
     cancelInAppLogin: (): Promise<void> => invoke(IpcChannels.OAUTH_CANCEL_IN_APP_LOGIN),
     isInAppLoginOpen: (): Promise<boolean> => invoke(IpcChannels.OAUTH_IN_APP_LOGIN_STATUS),
+    parseCurl: (
+      curlCommand: string,
+      providerType?: ProviderType
+    ): Promise<CurlParseResult> =>
+      invoke(IpcChannels.OAUTH_PARSE_CURL, { curlCommand, providerType }),
     onCallback: (callback: (result: OAuthResult) => void) =>
       on(IpcChannels.OAUTH_CALLBACK, (result: OAuthResult) => callback(result)),
     onProgress: (callback: (event: OAuthProgressEvent) => void) =>
