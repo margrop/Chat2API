@@ -1,4 +1,4 @@
-# @margrop/quota2api
+# quota2api
 
 Quota2API Web 版与 OpenAI 兼容 API 代理服务端，与 Quota2API 桌面客户端共享同一套前后端代码。
 
@@ -9,7 +9,7 @@ Quota2API Web 版与 OpenAI 兼容 API 代理服务端，与 Quota2API 桌面客
 需要 Node.js 18.18 及以上（推荐 Node.js 20 / 24）。
 
 ```bash
-npm install -g @margrop/quota2api
+npm install -g quota2api
 quota2api                                      # 默认监听 0.0.0.0:8080
 quota2api --port 8080 --host 127.0.0.1 --data-dir ~/.quota2api --password "your-password"
 quota2api version                              # 显示版本
@@ -33,10 +33,10 @@ quota2api help                                 # 显示帮助
 
 ## English
 
-`@margrop/quota2api` packages the standalone Quota2API Web UI and OpenAI-compatible API proxy built from the same codebase as the Electron desktop app.
+`quota2api` packages the standalone Quota2API Web UI and OpenAI-compatible API proxy built from the same codebase as the Electron desktop app.
 
 ```bash
-npm install -g @margrop/quota2api
+npm install -g quota2api
 quota2api --port 8080 --host 0.0.0.0 --password "your-password"
 ```
 

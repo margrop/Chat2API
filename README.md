@@ -144,9 +144,9 @@ docker run -d \
 
 Every GitHub Release also publishes ready-to-install packages built from the same codebase:
 
-- **npm CLI** (`@margrop/quota2api`):
+- **npm CLI** (`quota2api`):
   ```bash
-  npm install -g @margrop/quota2api
+  npm install -g quota2api
   quota2api --port 8080 --host 0.0.0.0 --password "your-strong-password"
   ```
 - **Synology DSM 7.2+ (`.spk`)**: Download `Quota2API-Synology-<version>-<x86_64|arm64>.spk` (preloaded offline Docker image, requires Container Manager) and install via Package Center -> Manual Install.

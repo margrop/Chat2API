@@ -144,9 +144,9 @@ docker run -d \
 
 每次 GitHub Release 均会同步产出基于同一份代码的多平台安装包：
 
-- **npm 命令行版**（`@margrop/quota2api`）：
+- **npm 命令行版**（`quota2api`）：
   ```bash
-  npm install -g @margrop/quota2api
+  npm install -g quota2api
   quota2api --port 8080 --host 0.0.0.0 --password "your-strong-password"
   ```
 - **群晖 DSM 7.2+（`.spk`）**：下载 `Quota2API-Synology-<版本>-<x86_64|arm64>.spk`（内置对应架构离线 Docker 镜像，需先安装 Container Manager），在套件中心手动安装。
