@@ -26,6 +26,9 @@ import type {
   AccountHealthCheckConfig,
   AccountHealthReport,
   WebhookTestResult,
+  ActiveModelCooldown,
+  BatchAccountImportResult,
+  ClearInvalidAccountsResult,
 } from './types'
 
 export interface BridgeTransport {
@@ -338,6 +341,22 @@ export function createBridgeAPI(transport: BridgeTransport) {
       invoke(IpcChannels.ACCOUNTS_GET_CREDITS, accountId),
     clearChats: (accountId: string): Promise<{ success: boolean; error?: string }> =>
       invoke(IpcChannels.ACCOUNTS_CLEAR_CHATS, accountId),
+    batchImport: (data: {
+      providerId: string
+      rawInput: string
+      namePrefix?: string
+      skipDuplicates?: boolean
+    }): Promise<BatchAccountImportResult> =>
+      invoke(IpcChannels.ACCOUNTS_BATCH_IMPORT, data),
+    clearInvalid: (options?: {
+      providerId?: string
+      mode?: 'delete' | 'disable'
+    }): Promise<ClearInvalidAccountsResult> =>
+      invoke(IpcChannels.ACCOUNTS_CLEAR_INVALID, options),
+    getCooldowns: (accountId?: string): Promise<ActiveModelCooldown[]> =>
+      invoke(IpcChannels.ACCOUNTS_GET_COOLDOWNS, accountId),
+    clearCooldown: (accountId: string, model?: string): Promise<boolean> =>
+      invoke(IpcChannels.ACCOUNTS_CLEAR_COOLDOWN, accountId, model),
   }
 
   const oauthAPI = {

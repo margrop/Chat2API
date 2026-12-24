@@ -17,6 +17,7 @@ import {
   ProviderFilter,
 } from '@/components/providers'
 import { ModelEditor } from '@/components/models/ModelEditor'
+import { BatchImportDialog } from '@/components/providers/BatchImportDialog'
 import type { 
   Provider, 
   ProviderStatus, 
@@ -47,6 +48,7 @@ export function Providers() {
   const [editingProvider, setEditingProvider] = useState<Provider | null>(null)
   
   const [showAddAccountDialog, setShowAddAccountDialog] = useState(false)
+  const [showBatchImportDialog, setShowBatchImportDialog] = useState(false)
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
   
   const [showModelEditor, setShowModelEditor] = useState(false)
@@ -646,6 +648,30 @@ export function Providers() {
           accounts={providerAccounts}
           providerId={selectedProvider.id}
           onAddAccount={() => setShowAddAccountDialog(true)}
+          onBatchImport={() => setShowBatchImportDialog(true)}
+          onClearInvalid={async () => {
+            try {
+              const res = await window.electronAPI.accounts.clearInvalid({
+                providerId: selectedProvider.id,
+                mode: 'delete',
+              })
+              for (const id of res.affectedIds) {
+                store.removeAccount(id)
+              }
+              const refreshed = await window.electronAPI.accounts.getAll()
+              store.setAccounts(refreshed)
+              toast({
+                title: t('common.success'),
+                description: t('providers.clearInvalidSuccess', { count: res.affectedCount }),
+              })
+            } catch (error) {
+              toast({
+                title: t('common.error'),
+                description: error instanceof Error ? error.message : String(error),
+                variant: 'destructive',
+              })
+            }
+          }}
           onEditAccount={async (account) => {
             const fullAccount = await window.electronAPI.accounts.getById(account.id, true)
             setEditingAccount(fullAccount || account)
@@ -667,6 +693,19 @@ export function Providers() {
           onValidateToken={handleValidateToken}
           editingAccount={editingAccount}
           onUpdateAccount={handleUpdateAccount}
+        />
+
+        <BatchImportDialog
+          open={showBatchImportDialog}
+          onOpenChange={setShowBatchImportDialog}
+          provider={selectedProvider}
+          onImported={async (importedAccounts) => {
+            for (const acc of importedAccounts) {
+              store.addAccount(acc)
+            }
+            const refreshed = await window.electronAPI.accounts.getAll()
+            store.setAccounts(refreshed)
+          }}
         />
       </div>
     )

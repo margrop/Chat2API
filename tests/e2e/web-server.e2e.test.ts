@@ -307,4 +307,64 @@ describe('Standalone Web / Docker Server E2E', () => {
     assert.equal(autoSaveJson.ok, true)
     assert.ok(autoSaveJson.savedAccountId)
   })
+
+  it('supports batch account import with deduplication, invalid account cleanup, cooldown RPC, and outbound proxy pool config', async () => {
+    const invoke = async (channel: string, args: unknown[] = []) => {
+      const res = await fetch(`${baseUrl}/api/web/rpc`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+        body: JSON.stringify({ channel, args }),
+      })
+      assert.equal(res.status, 200)
+      const json = (await res.json()) as { ok: boolean; result: any }
+      assert.equal(json.ok, true)
+      return json.result
+    }
+
+    // 1. Batch import 2 accounts + 1 in-batch duplicate
+    const batch1 = await invoke(IpcChannels.ACCOUNTS_BATCH_IMPORT, [{
+      providerId: 'deepseek',
+      rawInput: 'Batch-1|ds_batch_1\nBatch-2|ds_batch_2\nBatch-Dup|ds_batch_1',
+      namePrefix: 'DS',
+      skipDuplicates: true,
+    }])
+    assert.equal(batch1.imported.length, 2)
+    assert.equal(batch1.skippedDuplicates, 1)
+
+    // 2. Re-importing same tokens skips existing duplicates
+    const batch2 = await invoke(IpcChannels.ACCOUNTS_BATCH_IMPORT, [{
+      providerId: 'deepseek',
+      rawInput: 'ds_batch_1\nds_batch_2',
+      skipDuplicates: true,
+    }])
+    assert.equal(batch2.imported.length, 0)
+    assert.equal(batch2.skippedDuplicates, 2)
+
+    // 3. Mark one account expired and clear invalid accounts
+    await invoke(IpcChannels.ACCOUNTS_UPDATE, [batch1.imported[0].id, { status: 'expired' }])
+    const cleared = await invoke(IpcChannels.ACCOUNTS_CLEAR_INVALID, [{ providerId: 'deepseek', mode: 'delete' }])
+    assert.equal(cleared.affectedCount, 1)
+    assert.deepEqual(cleared.affectedIds, [batch1.imported[0].id])
+
+    // 4. Persist outbound proxy pool + rate-limit cooldown config
+    const updated = await invoke(IpcChannels.CONFIG_UPDATE, [{
+      rateLimitCooldownSeconds: 90,
+      outboundProxyPool: {
+        enabled: true,
+        urls: ['socks5://warp:1080', 'http://127.0.0.1:7890'],
+        strategy: 'round-robin',
+        cooldownSeconds: 45,
+      },
+    }])
+    assert.equal(updated, true)
+
+    const cfg = await invoke(IpcChannels.CONFIG_GET)
+    assert.equal(cfg.rateLimitCooldownSeconds, 90)
+    assert.equal(cfg.outboundProxyPool.enabled, true)
+    assert.deepEqual(cfg.outboundProxyPool.urls, ['socks5://warp:1080', 'http://127.0.0.1:7890'])
+
+    // 5. Cooldown RPC endpoints respond cleanly
+    const cooldowns = await invoke(IpcChannels.ACCOUNTS_GET_COOLDOWNS)
+    assert.ok(Array.isArray(cooldowns))
+  })
 })

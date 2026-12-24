@@ -15,6 +15,9 @@ import { CustomProviderManager } from '../providers/custom'
 import { getBuiltinProviders, getBuiltinProvider } from '../providers/builtin'
 import { oauthManager } from '../oauth/manager'
 import { parseCurlForProvider } from '../oauth/curlParser'
+import { computeCredentialFingerprint, parseBatchAccountsInput } from '../oauth/batchImport'
+import { loadBalancer } from '../proxy/loadbalancer'
+import { outboundProxyPool } from '../proxy/utils/proxyPool'
 import { proxyServer } from '../proxy/server'
 import { proxyStatusManager } from '../proxy/status'
 import { sessionManager } from '../proxy/sessionManager'
@@ -237,8 +240,14 @@ export async function registerCoreHandlers(
     return storeManager.getConfig()
   })
 
+  // Sync outbound proxy pool with persisted config on startup
+  outboundProxyPool.configure(storeManager.getConfig().outboundProxyPool)
+
   registerHandle(IpcChannels.CONFIG_UPDATE, async (updates: Partial<AppConfig>) => {
     const newConfig = storeManager.updateConfig(updates)
+    if (updates.outboundProxyPool !== undefined) {
+      outboundProxyPool.configure(newConfig.outboundProxyPool)
+    }
     
     transport.broadcast(IpcChannels.CONFIG_CHANGED, newConfig)
     
@@ -590,7 +599,97 @@ export async function registerCoreHandlers(
   })
 
   registerHandle(IpcChannels.ACCOUNTS_DELETE, async (id: string): Promise<boolean> => {
+    loadBalancer.clearAccountModelCooldown(id)
     return AccountManager.delete(id)
+  })
+
+  registerHandle(
+    IpcChannels.ACCOUNTS_BATCH_IMPORT,
+    async (data: {
+      providerId: string
+      rawInput: string
+      namePrefix?: string
+      skipDuplicates?: boolean
+    }) => {
+      const providerId = String(data?.providerId || '').trim()
+      if (!providerId) {
+        return { imported: [], skippedDuplicates: 0, failedLines: [{ line: 1, reason: 'Missing providerId' }] }
+      }
+      const skipDuplicates = data?.skipDuplicates !== false
+      const parsed = parseBatchAccountsInput(providerId, data?.rawInput || '', data?.namePrefix)
+      const existingFingerprints = new Set<string>()
+      if (skipDuplicates) {
+        for (const existing of storeManager.getAccountsByProviderId(providerId, true)) {
+          const fp = computeCredentialFingerprint(existing.credentials)
+          if (fp !== '[]') existingFingerprints.add(fp)
+        }
+      }
+
+      const imported: Account[] = []
+      let skippedDuplicates = 0
+
+      for (const item of parsed.items) {
+        const fp = computeCredentialFingerprint(item.credentials)
+        if (skipDuplicates && fp !== '[]' && existingFingerprints.has(fp)) {
+          skippedDuplicates++
+          continue
+        }
+        const created = AccountManager.create({
+          providerId,
+          name: item.name,
+          email: item.email,
+          credentials: item.credentials,
+          dailyLimit: item.dailyLimit,
+        })
+        imported.push(created)
+        if (fp !== '[]') existingFingerprints.add(fp)
+      }
+
+      return {
+        imported,
+        skippedDuplicates,
+        failedLines: parsed.failedLines,
+      }
+    }
+  )
+
+  registerHandle(
+    IpcChannels.ACCOUNTS_CLEAR_INVALID,
+    async (options?: { providerId?: string; mode?: 'delete' | 'disable' }) => {
+      const mode = options?.mode === 'disable' ? 'disable' : 'delete'
+      const allAccounts = options?.providerId
+        ? storeManager.getAccountsByProviderId(options.providerId, false)
+        : storeManager.getAccounts(false)
+      const targets = allAccounts.filter((a) => a.status === 'expired' || a.status === 'error')
+      const affectedIds: string[] = []
+
+      for (const account of targets) {
+        if (mode === 'disable') {
+          const updated = AccountManager.update(account.id, { status: 'inactive' })
+          if (updated) affectedIds.push(account.id)
+        } else {
+          const deleted = AccountManager.delete(account.id)
+          if (deleted) {
+            loadBalancer.clearAccountModelCooldown(account.id)
+            affectedIds.push(account.id)
+          }
+        }
+      }
+
+      return {
+        affectedCount: affectedIds.length,
+        affectedIds,
+      }
+    }
+  )
+
+  registerHandle(IpcChannels.ACCOUNTS_GET_COOLDOWNS, async (accountId?: string) => {
+    return loadBalancer.getActiveModelCooldowns(accountId)
+  })
+
+  registerHandle(IpcChannels.ACCOUNTS_CLEAR_COOLDOWN, async (accountId: string, model?: string) => {
+    loadBalancer.clearAccountModelCooldown(accountId, model)
+    return true
   })
 
   registerHandle(IpcChannels.ACCOUNTS_VALIDATE, async (accountId: string): Promise<boolean> => {

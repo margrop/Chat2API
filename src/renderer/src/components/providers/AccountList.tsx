@@ -3,7 +3,7 @@
  * Displays all accounts under a provider with status and actions
  */
 
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -29,7 +29,9 @@ import {
   Activity,
   Plus,
   Trash,
-  CalendarCheck
+  CalendarCheck,
+  Upload,
+  Timer
 } from 'lucide-react'
 import {
   Dialog,
@@ -46,6 +48,8 @@ interface AccountListProps {
   accounts: Account[]
   providerId: string
   onAddAccount: () => void
+  onBatchImport?: () => void
+  onClearInvalid?: () => Promise<void>
   onEditAccount: (account: Account) => void
   onDeleteAccount: (id: string) => void
   onValidateAccount: (id: string) => void
@@ -56,6 +60,8 @@ export function AccountList({
   accounts,
   providerId,
   onAddAccount,
+  onBatchImport,
+  onClearInvalid,
   onEditAccount,
   onDeleteAccount,
   onValidateAccount,
@@ -150,8 +156,53 @@ export function AccountList({
     }
   }
 
+  const [cooldowns, setCooldowns] = useState<Array<{
+    accountId: string
+    model: string
+    remainingSeconds: number
+  }>>([])
+  const [isClearingInvalid, setIsClearingInvalid] = useState(false)
+
+  const fetchCooldowns = useCallback(async () => {
+    if (!window.electronAPI?.accounts?.getCooldowns) return
+    try {
+      const list = await window.electronAPI.accounts.getCooldowns()
+      setCooldowns(Array.isArray(list) ? list : [])
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  useEffect(() => {
+    void fetchCooldowns()
+    const timer = setInterval(() => void fetchCooldowns(), 5000)
+    return () => clearInterval(timer)
+  }, [fetchCooldowns])
+
+  const handleClearModelCooldown = async (e: React.MouseEvent, accountId: string, model: string) => {
+    e.stopPropagation()
+    try {
+      await window.electronAPI?.accounts?.clearCooldown?.(accountId, model)
+      await fetchCooldowns()
+    } catch {
+      // ignore
+    }
+  }
+
+  const invalidCount = accounts.filter(a => a.status === 'expired' || a.status === 'error').length
   const activeCount = accounts.filter(a => a.status === 'active').length
   const totalCount = accounts.length
+
+  const handleClearInvalidClick = async () => {
+    if (!onClearInvalid || invalidCount === 0) return
+    if (!window.confirm(t('providers.clearInvalidConfirm', { count: invalidCount }))) return
+    setIsClearingInvalid(true)
+    try {
+      await onClearInvalid()
+    } finally {
+      setIsClearingInvalid(false)
+    }
+  }
 
   const formatDate = (timestamp?: number) => {
     if (!timestamp) return '-'
@@ -180,10 +231,18 @@ export function AccountList({
           <p className="text-sm text-muted-foreground mb-4">
             {t('providers.clickToAddProvider')}
           </p>
-          <Button onClick={onAddAccount}>
-            <Plus className="mr-2 h-4 w-4" />
-            {t('providers.addAccount')}
-          </Button>
+          <div className="flex items-center gap-2">
+            {onBatchImport && (
+              <Button variant="outline" onClick={onBatchImport}>
+                <Upload className="mr-2 h-4 w-4" />
+                {t('providers.batchImport')}
+              </Button>
+            )}
+            <Button onClick={onAddAccount}>
+              <Plus className="mr-2 h-4 w-4" />
+              {t('providers.addAccount')}
+            </Button>
+          </div>
         </CardContent>
       </Card>
     )
@@ -197,10 +256,30 @@ export function AccountList({
           <span>•</span>
           <span className="text-green-600">{activeCount} {t('providers.onlineCount')}</span>
         </div>
-        <Button size="sm" onClick={onAddAccount}>
-          <Plus className="mr-2 h-4 w-4" />
-          {t('providers.addAccount')}
-        </Button>
+        <div className="flex items-center gap-2">
+          {onClearInvalid && invalidCount > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-destructive hover:text-destructive"
+              onClick={handleClearInvalidClick}
+              disabled={isClearingInvalid}
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              {t('providers.clearInvalidAccounts')} ({invalidCount})
+            </Button>
+          )}
+          {onBatchImport && (
+            <Button size="sm" variant="outline" onClick={onBatchImport}>
+              <Upload className="mr-1.5 h-3.5 w-3.5" />
+              {t('providers.batchImport')}
+            </Button>
+          )}
+          <Button size="sm" onClick={onAddAccount}>
+            <Plus className="mr-2 h-4 w-4" />
+            {t('providers.addAccount')}
+          </Button>
+        </div>
       </div>
 
       <ScrollArea className="h-[calc(100vh-400px)]">
@@ -255,6 +334,28 @@ export function AccountList({
                           )}
                         </div>
                         
+                        {cooldowns.filter(c => c.accountId === account.id).length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 mt-1.5">
+                            {cooldowns
+                              .filter(c => c.accountId === account.id)
+                              .map((cd) => (
+                                <Badge
+                                  key={`${cd.accountId}-${cd.model}`}
+                                  variant="outline"
+                                  className="text-[11px] bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 cursor-pointer"
+                                  title={t('providers.clearCooldownTitle')}
+                                  onClick={(e) => handleClearModelCooldown(e, cd.accountId, cd.model)}
+                                >
+                                  <Timer className="mr-1 h-3 w-3" />
+                                  {t('providers.modelCooldownBadge', {
+                                    model: cd.model,
+                                    seconds: cd.remainingSeconds,
+                                  })}
+                                </Badge>
+                              ))}
+                          </div>
+                        )}
+
                         {account.status === 'error' && account.errorMessage && (
                           <p className="text-xs text-red-500 mt-1 truncate">
                             {account.errorMessage}

@@ -278,6 +278,40 @@ export interface AppConfig {
   checkinConfig?: CheckinConfig
   accountHealthCheck?: AccountHealthCheckConfig
   language?: 'zh-CN' | 'en-US'
+  /** Default rate-limit cooldown duration in seconds for account x model 429s */
+  rateLimitCooldownSeconds?: number
+  /** Outbound multi-proxy pool configuration */
+  outboundProxyPool?: OutboundProxyPoolConfig
+}
+
+export interface OutboundProxyPoolConfig {
+  enabled: boolean
+  urls: string[]
+  strategy: 'round-robin' | 'random'
+  cooldownSeconds: number
+  providerOverrides?: Record<string, string[]>
+}
+
+export interface ActiveModelCooldown {
+  accountId: string
+  providerId?: string
+  model: string
+  clearsAt: number
+  cooldownSeconds: number
+  recordedAt: number
+  remainingSeconds: number
+  reason?: string
+}
+
+export interface BatchAccountImportResult {
+  imported: Account[]
+  skippedDuplicates: number
+  failedLines: Array<{ line: number; reason: string }>
+}
+
+export interface ClearInvalidAccountsResult {
+  affectedCount: number
+  affectedIds: string[]
 }
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'

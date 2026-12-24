@@ -14,6 +14,7 @@ import type {
   HealthCheckProviderSummary,
   AccountHealthReport,
   WebhookTestResult,
+  OutboundProxyPoolConfig,
 } from '../../shared/types'
 import type { LegacyToolPromptConfig, ToolCallingConfig } from '../../shared/toolCalling.ts'
 import { DEFAULT_TOOL_CALLING_CONFIG } from '../../shared/toolCalling.ts'
@@ -246,6 +247,10 @@ export interface AppConfig {
   accountHealthCheck?: AccountHealthCheckConfig
   /** UI language */
   language?: 'zh-CN' | 'en-US'
+  /** Default rate-limit cooldown duration in seconds for account x model 429s */
+  rateLimitCooldownSeconds?: number
+  /** Outbound multi-proxy pool configuration */
+  outboundProxyPool?: OutboundProxyPoolConfig
 }
 
 export type { CheckinConfig, CheckinRecord, CheckinStatus, CheckinSchedulerStatus }

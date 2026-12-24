@@ -24,6 +24,7 @@ import { PerplexityStreamHandler } from './adapters/perplexity-stream'
 import { ToolCallingEngine } from './toolCalling/ToolCallingEngine'
 import type { ToolCallingTransformResult } from './toolCalling/types'
 import { sessionManager } from './sessionManager'
+import { installOutboundProxyInterceptors } from './utils/proxyPool'
 import {
   createContextManagementService,
   SummaryGenerator,
@@ -56,11 +57,16 @@ type ProviderForwarder = {
  * Request Forwarder
  */
 export class RequestForwarder {
-  private axiosInstance = axios.create({
-    timeout: 120000,
-    maxBodyLength: Infinity,
-    maxContentLength: Infinity,
-  })
+  private axiosInstance = (() => {
+    installOutboundProxyInterceptors(axios)
+    const instance = axios.create({
+      timeout: 120000,
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
+    })
+    installOutboundProxyInterceptors(instance)
+    return instance
+  })()
 
   private readonly providerForwarders: ProviderForwarder[] = [
     {

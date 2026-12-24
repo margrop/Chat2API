@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useProxyStore } from '@/stores/proxyStore'
+import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
 import { Settings2, AlertCircle, CheckCircle2 } from 'lucide-react'
 
@@ -20,30 +21,39 @@ interface FormErrors {
 
 export function AdvancedConfig({ onConfigChange }: AdvancedConfigProps) {
   const { t } = useTranslation()
-  const { proxyConfig, setProxyConfig, saveAppConfig, isLoading } = useProxyStore()
+  const { appConfig, proxyConfig, setProxyConfig, saveAppConfig, isLoading } = useProxyStore()
   const { toast } = useToast()
   
+  const defaultPool = appConfig?.outboundProxyPool
   const initialFormDataRef = useRef({
     timeout: (proxyConfig.timeout / 1000).toString(),
     retryCount: proxyConfig.retryCount.toString(),
+    rateLimitCooldownSeconds: (appConfig?.rateLimitCooldownSeconds ?? 60).toString(),
+    proxyPoolEnabled: Boolean(defaultPool?.enabled),
+    proxyPoolUrls: (defaultPool?.urls || []).join('\n'),
+    proxyPoolStrategy: (defaultPool?.strategy || 'round-robin') as 'round-robin' | 'random',
+    proxyPoolCooldownSeconds: (defaultPool?.cooldownSeconds ?? 60).toString(),
   })
 
-  const [formData, setFormData] = useState({
-    timeout: (proxyConfig.timeout / 1000).toString(),
-    retryCount: proxyConfig.retryCount.toString(),
-  })
+  const [formData, setFormData] = useState(initialFormDataRef.current)
   
   const [errors, setErrors] = useState<FormErrors>({})
   const [hasChanges, setHasChanges] = useState(false)
 
   useEffect(() => {
+    const pool = appConfig?.outboundProxyPool
     const newFormData = {
       timeout: (proxyConfig.timeout / 1000).toString(),
       retryCount: proxyConfig.retryCount.toString(),
+      rateLimitCooldownSeconds: (appConfig?.rateLimitCooldownSeconds ?? 60).toString(),
+      proxyPoolEnabled: Boolean(pool?.enabled),
+      proxyPoolUrls: (pool?.urls || []).join('\n'),
+      proxyPoolStrategy: (pool?.strategy || 'round-robin') as 'round-robin' | 'random',
+      proxyPoolCooldownSeconds: (pool?.cooldownSeconds ?? 60).toString(),
     }
     setFormData(newFormData)
     initialFormDataRef.current = newFormData
-  }, [])
+  }, [appConfig?.rateLimitCooldownSeconds, appConfig?.outboundProxyPool])
 
   const validateTimeout = (value: string): string | undefined => {
     const timeout = parseInt(value, 10)
@@ -99,9 +109,23 @@ export function AdvancedConfig({ onConfigChange }: AdvancedConfigProps) {
 
     setProxyConfig(newProxyConfig)
 
+    const parsedCooldown = Math.max(5, Math.min(86400, parseInt(formData.rateLimitCooldownSeconds, 10) || 60))
+    const parsedProxyCooldown = Math.max(5, Math.min(86400, parseInt(formData.proxyPoolCooldownSeconds, 10) || 60))
+    const parsedProxyUrls = formData.proxyPoolUrls
+      .split(/[\r\n,]+/)
+      .map((u) => u.trim())
+      .filter(Boolean)
+
     const success = await saveAppConfig({
       requestTimeout: newProxyConfig.timeout,
       retryCount: newProxyConfig.retryCount,
+      rateLimitCooldownSeconds: parsedCooldown,
+      outboundProxyPool: {
+        enabled: formData.proxyPoolEnabled && parsedProxyUrls.length > 0,
+        urls: parsedProxyUrls,
+        strategy: formData.proxyPoolStrategy,
+        cooldownSeconds: parsedProxyCooldown,
+      },
     })
 
     if (success) {
@@ -198,6 +222,97 @@ export function AdvancedConfig({ onConfigChange }: AdvancedConfigProps) {
               <p className="text-xs text-muted-foreground">
                 {t('proxy.retryCountHelp')}
               </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-4 pt-4 border-t">
+          <h4 className="text-sm font-medium">{t('proxy.rateLimitCooldownTitle')}</h4>
+          <div className="space-y-2 max-w-sm">
+            <Label htmlFor="rateLimitCooldownSeconds">{t('proxy.rateLimitCooldownSeconds')}</Label>
+            <Input
+              id="rateLimitCooldownSeconds"
+              type="number"
+              min={5}
+              max={86400}
+              value={formData.rateLimitCooldownSeconds}
+              onChange={(e) => {
+                setFormData(prev => ({ ...prev, rateLimitCooldownSeconds: e.target.value }))
+                setHasChanges(true)
+                onConfigChange?.()
+              }}
+            />
+            <p className="text-xs text-muted-foreground">{t('proxy.rateLimitCooldownHelp')}</p>
+          </div>
+        </div>
+
+        <div className="space-y-4 pt-4 border-t">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="text-sm font-medium">{t('proxy.outboundProxyPoolTitle')}</h4>
+              <p className="text-xs text-muted-foreground mt-0.5">{t('proxy.outboundProxyPoolDesc')}</p>
+            </div>
+            <Switch
+              checked={formData.proxyPoolEnabled}
+              onCheckedChange={(checked) => {
+                setFormData(prev => ({ ...prev, proxyPoolEnabled: checked }))
+                setHasChanges(true)
+                onConfigChange?.()
+              }}
+              aria-label={t('proxy.enableOutboundProxyPool')}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="proxyPoolUrls">{t('proxy.proxyUrlsLabel')}</Label>
+            <textarea
+              id="proxyPoolUrls"
+              className="flex min-h-[84px] w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              placeholder={t('proxy.proxyUrlsPlaceholder')}
+              value={formData.proxyPoolUrls}
+              onChange={(e) => {
+                setFormData(prev => ({ ...prev, proxyPoolUrls: e.target.value }))
+                setHasChanges(true)
+                onConfigChange?.()
+              }}
+            />
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="proxyPoolStrategy">{t('proxy.proxyRotationStrategy')}</Label>
+              <select
+                id="proxyPoolStrategy"
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                value={formData.proxyPoolStrategy}
+                onChange={(e) => {
+                  setFormData(prev => ({
+                    ...prev,
+                    proxyPoolStrategy: e.target.value === 'random' ? 'random' : 'round-robin',
+                  }))
+                  setHasChanges(true)
+                  onConfigChange?.()
+                }}
+              >
+                <option value="round-robin">{t('proxy.proxyStrategyRoundRobin')}</option>
+                <option value="random">{t('proxy.proxyStrategyRandom')}</option>
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="proxyPoolCooldownSeconds">{t('proxy.proxyCooldownSeconds')}</Label>
+              <Input
+                id="proxyPoolCooldownSeconds"
+                type="number"
+                min={5}
+                max={86400}
+                value={formData.proxyPoolCooldownSeconds}
+                onChange={(e) => {
+                  setFormData(prev => ({ ...prev, proxyPoolCooldownSeconds: e.target.value }))
+                  setHasChanges(true)
+                  onConfigChange?.()
+                }}
+              />
             </div>
           </div>
         </div>
