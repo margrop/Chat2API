@@ -1,5 +1,5 @@
 /**
- * Chat2API Standalone Web / Docker Server
+ * Quota2API Standalone Web / Docker Server
  * Shares the exact same core backend (proxy, store, providers, accounts, checkin, health, IPC handlers)
  * and built renderer SPA (out/renderer) as the Electron desktop app.
  */
@@ -16,7 +16,7 @@ if (!(Array.prototype as any).toReversed) {
 }
 
 // Mark runtime as web before loading core modules
-process.env.CHAT2API_RUNTIME = 'web'
+process.env.QUOTA2API_RUNTIME = 'web'
 
 import crypto from 'crypto'
 import fs from 'fs'
@@ -36,7 +36,7 @@ import { getTokenExtractionConfig } from '../main/oauth/tokenExtractionConfig'
 import { detectProviderTypeFromHost, extractCredentialsForProvider } from '../main/oauth/curlParser'
 import type { ProviderType } from '../main/oauth/types'
 
-const SESSION_COOKIE_NAME = 'chat2api_web_session'
+const SESSION_COOKIE_NAME = 'quota2api_web_session'
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
 const MAX_RPC_BODY_BYTES = 10 * 1024 * 1024 // 10 MB
 
@@ -140,7 +140,7 @@ function sendJson(res: ServerResponse, status: number, payload: unknown, extraHe
 function resolveStaticDir(explicitDir?: string): string {
   const candidates = [
     explicitDir,
-    process.env.CHAT2API_STATIC_DIR,
+    process.env.QUOTA2API_STATIC_DIR,
     path.resolve(process.cwd(), 'out/renderer'),
     path.resolve(__dirname, '../renderer'),
     path.resolve(__dirname, '../../out/renderer'),
@@ -229,7 +229,7 @@ function buildCorsHeaders(req: IncomingMessage): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Chat2API-Token',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Quota2API-Token',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   }
@@ -237,10 +237,10 @@ function buildCorsHeaders(req: IncomingMessage): Record<string, string> {
 
 function resolveExtensionZipPath(): string | null {
   const candidates = [
-    process.env.CHAT2API_EXTENSION_ZIP,
-    path.resolve(process.cwd(), 'out/extension/chat2api-browser-extension.zip'),
-    path.resolve(__dirname, '../extension/chat2api-browser-extension.zip'),
-    path.resolve(__dirname, '../../out/extension/chat2api-browser-extension.zip'),
+    process.env.QUOTA2API_EXTENSION_ZIP,
+    path.resolve(process.cwd(), 'out/extension/quota2api-browser-extension.zip'),
+    path.resolve(__dirname, '../extension/quota2api-browser-extension.zip'),
+    path.resolve(__dirname, '../../out/extension/quota2api-browser-extension.zip'),
   ].filter((v): v is string => Boolean(v && v.trim()))
 
   for (const candidate of candidates) {
@@ -252,20 +252,20 @@ function resolveExtensionZipPath(): string | null {
 }
 
 export async function startWebServer(options: WebServerOptions = {}): Promise<RunningWebServer> {
-  const envPort = Number(process.env.CHAT2API_PORT || process.env.PORT || 8080)
+  const envPort = Number(process.env.QUOTA2API_PORT || process.env.PORT || 8080)
   const port = options.port ?? (Number.isFinite(envPort) && envPort >= 0 ? envPort : 8080)
-  const host = options.host || process.env.CHAT2API_HOST || process.env.HOST || '0.0.0.0'
+  const host = options.host || process.env.QUOTA2API_HOST || process.env.HOST || '0.0.0.0'
   const staticDir = resolveStaticDir(options.staticDir)
-  const webPassword = (options.webPassword ?? process.env.CHAT2API_WEB_PASSWORD ?? '').trim()
+  const webPassword = (options.webPassword ?? process.env.QUOTA2API_WEB_PASSWORD ?? '').trim()
   const autoStartProxy =
     options.autoStartProxy ??
-    (process.env.CHAT2API_PROXY_AUTO_START !== 'false' && process.env.CHAT2API_PROXY_AUTO_START !== '0')
+    (process.env.QUOTA2API_PROXY_AUTO_START !== 'false' && process.env.QUOTA2API_PROXY_AUTO_START !== '0')
   const startBackgroundSchedulers = options.startBackgroundSchedulers ?? true
 
   // Ephemeral or deterministic signing key for Web UI session cookies
   const sessionSigningSecret = crypto
     .createHash('sha256')
-    .update(`${webPassword}:${process.env.CHAT2API_SESSION_SECRET || crypto.randomBytes(32).toString('hex')}`)
+    .update(`${webPassword}:${process.env.QUOTA2API_SESSION_SECRET || crypto.randomBytes(32).toString('hex')}`)
     .digest('hex')
 
   // Configure ProxyServer in single-port Web-hosted mode before core handler init
@@ -332,8 +332,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       }
     }
 
-    const customToken = typeof req.headers['x-chat2api-token'] === 'string'
-      ? req.headers['x-chat2api-token'].trim()
+    const customToken = typeof req.headers['x-quota2api-token'] === 'string'
+      ? req.headers['x-quota2api-token'].trim()
       : ''
     if (customToken && timingSafeEquals(customToken, webPassword)) {
       return true
@@ -385,8 +385,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           const sessionId = String(body?.sessionId || parsedUrl.searchParams.get('session') || '').trim()
           const authHeader = req.headers.authorization || ''
           const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
-          const headerToken = typeof req.headers['x-chat2api-token'] === 'string'
-            ? req.headers['x-chat2api-token'].trim()
+          const headerToken = typeof req.headers['x-quota2api-token'] === 'string'
+            ? req.headers['x-quota2api-token'].trim()
             : ''
           const providedToken = String(
             body?.token || parsedUrl.searchParams.get('token') || bearerToken || headerToken || ''
@@ -678,7 +678,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         }
         res.writeHead(200, {
           'Content-Type': 'application/zip',
-          'Content-Disposition': 'attachment; filename="Chat2API-Browser-Extension.zip"',
+          'Content-Disposition': 'attachment; filename="Quota2API-Browser-Extension.zip"',
           'Cache-Control': 'no-cache',
         })
         fs.createReadStream(zipPath).pipe(res)
@@ -766,18 +766,18 @@ export async function runCli(): Promise<void> {
   })
 
   const running = await startWebServer()
-  const hasPassword = Boolean(process.env.CHAT2API_WEB_PASSWORD?.trim())
-  console.log(`[Chat2API Web] Server listening on http://${running.host}:${running.port}`)
-  console.log(`[Chat2API Web] OpenAI API endpoint: http://${running.host}:${running.port}/v1`)
-  console.log(`[Chat2API Web] Health endpoint: http://${running.host}:${running.port}/api/health`)
+  const hasPassword = Boolean(process.env.QUOTA2API_WEB_PASSWORD?.trim())
+  console.log(`[Quota2API Web] Server listening on http://${running.host}:${running.port}`)
+  console.log(`[Quota2API Web] OpenAI API endpoint: http://${running.host}:${running.port}/v1`)
+  console.log(`[Quota2API Web] Health endpoint: http://${running.host}:${running.port}/api/health`)
   if (!hasPassword) {
     console.warn(
-      '[Chat2API Web] Warning: CHAT2API_WEB_PASSWORD is not set. Set CHAT2API_WEB_PASSWORD when exposing the Web UI outside localhost.'
+      '[Quota2API Web] Warning: QUOTA2API_WEB_PASSWORD is not set. Set QUOTA2API_WEB_PASSWORD when exposing the Web UI outside localhost.'
     )
   }
 
   const shutdown = async (signal: string) => {
-    console.log(`[Chat2API Web] Received ${signal}, shutting down gracefully...`)
+    console.log(`[Quota2API Web] Received ${signal}, shutting down gracefully...`)
     await running.close()
     process.exit(0)
   }

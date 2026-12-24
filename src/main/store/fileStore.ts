@@ -1,6 +1,6 @@
 /**
  * Pure-Node persistent JSON store compatible with electron-store's API.
- * Used when running Chat2API in standalone Web / Docker mode without Electron.
+ * Used when running Quota2API in standalone Web / Docker mode without Electron.
  */
 
 import crypto from 'crypto'
@@ -81,7 +81,7 @@ export class FileStore<T extends Record<string, unknown> = Record<string, unknow
       ? (() => {
           if (!this.encryptionKey) {
             throw new Error(
-              'Data file is encrypted but CHAT2API_ENCRYPTION_KEY is not configured'
+              'Data file is encrypted but QUOTA2API_ENCRYPTION_KEY is not configured'
             )
           }
           return decryptPayload(raw, this.encryptionKey)

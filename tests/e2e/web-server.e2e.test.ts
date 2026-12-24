@@ -5,16 +5,16 @@ import os from 'node:os'
 import path from 'node:path'
 
 // Ensure standalone Web runtime & isolated temp data dir before importing server
-const tempDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat2api-web-e2e-data-'))
-const tempStaticDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat2api-web-e2e-static-'))
+const tempDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota2api-web-e2e-data-'))
+const tempStaticDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota2api-web-e2e-static-'))
 fs.writeFileSync(
   path.join(tempStaticDir, 'index.html'),
-  '<!doctype html><html><head><title>Chat2API Web</title></head><body><div id="root"></div></body></html>',
+  '<!doctype html><html><head><title>Quota2API Web</title></head><body><div id="root"></div></body></html>',
   'utf8'
 )
 
-process.env.CHAT2API_RUNTIME = 'web'
-process.env.CHAT2API_DATA_DIR = tempDataDir
+process.env.QUOTA2API_RUNTIME = 'web'
+process.env.QUOTA2API_DATA_DIR = tempDataDir
 
 import { startWebServer, type RunningWebServer } from '../../src/web/server'
 import { IpcChannels } from '../../src/shared/ipcChannels'
@@ -47,7 +47,7 @@ describe('Standalone Web / Docker Server E2E', () => {
     const res = await fetch(`${baseUrl}/`)
     assert.equal(res.status, 200)
     const html = await res.text()
-    assert.ok(html.includes('Chat2API Web'))
+    assert.ok(html.includes('Quota2API Web'))
   })
 
   it('enforces Web password authentication on /api/web/rpc and supports cookie login', async () => {
@@ -81,7 +81,7 @@ describe('Standalone Web / Docker Server E2E', () => {
     })
     assert.equal(goodLogin.status, 200)
     const setCookie = goodLogin.headers.get('set-cookie')
-    assert.ok(setCookie && setCookie.includes('chat2api_web_session='))
+    assert.ok(setCookie && setCookie.includes('quota2api_web_session='))
     sessionCookie = setCookie.split(';')[0]
 
     const statusAfter = await fetch(`${baseUrl}/api/web/auth/status`, {
@@ -117,7 +117,7 @@ describe('Standalone Web / Docker Server E2E', () => {
     const config = await invoke(IpcChannels.CONFIG_GET)
     assert.equal(typeof config.proxyPort, 'number')
 
-    // Verify FileStore persisted data.json into CHAT2API_DATA_DIR
+    // Verify FileStore persisted data.json into QUOTA2API_DATA_DIR
     assert.ok(fs.existsSync(path.join(tempDataDir, 'data.json')))
 
     // Desktop-only in-app OAuth returns a friendly non-crashing error in Web mode

@@ -2,7 +2,7 @@
     "docker-project": {
         "projects": [
             {
-                "name": "chat2api",
+                "name": "quota2api",
                 "path": "compose"
             }
         ]

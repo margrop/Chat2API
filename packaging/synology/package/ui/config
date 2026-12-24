@@ -1,10 +1,10 @@
 {
     ".url": {
-        "com.margrop.chat2api": {
+        "com.margrop.quota2api": {
             "type": "url",
             "allUsers": true,
-            "title": "Chat2API",
-            "desc": "Chat2API",
+            "title": "Quota2API",
+            "desc": "Quota2API",
             "icon": "images/icon_{0}.png",
             "protocol": "http",
             "port": "8080",

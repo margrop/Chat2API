@@ -13,8 +13,8 @@ import {
   toolNames,
 } from './shared.ts'
 
-const CHAT2API_START = '<|CHAT2API|tool_calls>'
-const CHAT2API_END = '</|CHAT2API|tool_calls>'
+const QUOTA2API_START = '<|QUOTA2API|tool_calls>'
+const QUOTA2API_END = '</|QUOTA2API|tool_calls>'
 const XML_START = '<tool_calls>'
 
 export const managedXmlProtocol: ToolProtocolAdapter = {
@@ -27,17 +27,17 @@ Use only the exact tool names listed below. Do not rename, camelCase, translate,
 
 ${renderToolList(tools)}
 
-When calling tools, respond with only this Chat2API XML block:
+When calling tools, respond with only this Quota2API XML block:
 
-<|CHAT2API|tool_calls><|CHAT2API|invoke name="exact_tool_name"><|CHAT2API|parameter name="argument"><![CDATA[value]]></|CHAT2API|parameter></|CHAT2API|invoke></|CHAT2API|tool_calls>
+<|QUOTA2API|tool_calls><|QUOTA2API|invoke name="exact_tool_name"><|QUOTA2API|parameter name="argument"><![CDATA[value]]></|QUOTA2API|parameter></|QUOTA2API|invoke></|QUOTA2API|tool_calls>
 
-Tool results will be provided as Chat2API XML result blocks:
+Tool results will be provided as Quota2API XML result blocks:
 
-<|CHAT2API|tool_result tool_call_id="call_id"><![CDATA[result]]></|CHAT2API|tool_result>`
+<|QUOTA2API|tool_result tool_call_id="call_id"><![CDATA[result]]></|QUOTA2API|tool_result>`
   },
 
   detectStart(buffer) {
-    return detectMarkers(buffer, [CHAT2API_START, XML_START])
+    return detectMarkers(buffer, [QUOTA2API_START, XML_START])
   },
 
   parse(content: string, context: ToolParseContext) {
@@ -48,9 +48,9 @@ Tool results will be provided as Chat2API XML result blocks:
     const toolCalls: ToolCall[] = []
 
     parseBlocks(parseable, {
-      blockPattern: /<\|CHAT2API\|tool_calls>([\s\S]*?)<\/\|CHAT2API\|tool_calls>/g,
-      invokePattern: /<\|CHAT2API\|invoke\s+name="([^"]+)"\s*>([\s\S]*?)<\/\|CHAT2API\|invoke>/g,
-      parameterPattern: /<\|CHAT2API\|parameter\s+name="([^"]+)"\s*>([\s\S]*?)<\/\|CHAT2API\|parameter>/g,
+      blockPattern: /<\|QUOTA2API\|tool_calls>([\s\S]*?)<\/\|QUOTA2API\|tool_calls>/g,
+      invokePattern: /<\|QUOTA2API\|invoke\s+name="([^"]+)"\s*>([\s\S]*?)<\/\|QUOTA2API\|invoke>/g,
+      parameterPattern: /<\|QUOTA2API\|parameter\s+name="([^"]+)"\s*>([\s\S]*?)<\/\|QUOTA2API\|parameter>/g,
       rawMatches,
       invalidToolNames,
       allowedNames,
@@ -93,16 +93,16 @@ Tool results will be provided as Chat2API XML result blocks:
       const params = Object.entries(args)
         .map(([name, value]) => {
           const text = typeof value === 'string' ? value : JSON.stringify(value)
-          return `<|CHAT2API|parameter name="${escapeXmlAttribute(name)}"><![CDATA[${text}]]></|CHAT2API|parameter>`
+          return `<|QUOTA2API|parameter name="${escapeXmlAttribute(name)}"><![CDATA[${text}]]></|QUOTA2API|parameter>`
         })
         .join('')
-      return `<|CHAT2API|invoke name="${escapeXmlAttribute(call.name)}">${params}</|CHAT2API|invoke>`
+      return `<|QUOTA2API|invoke name="${escapeXmlAttribute(call.name)}">${params}</|QUOTA2API|invoke>`
     })
-    return `${CHAT2API_START}${invokes.join('')}${CHAT2API_END}`
+    return `${QUOTA2API_START}${invokes.join('')}${QUOTA2API_END}`
   },
 
   formatToolResult(result) {
-    return `<|CHAT2API|tool_result tool_call_id="${escapeXmlAttribute(result.toolCallId)}"><![CDATA[${result.content}]]></|CHAT2API|tool_result>`
+    return `<|QUOTA2API|tool_result tool_call_id="${escapeXmlAttribute(result.toolCallId)}"><![CDATA[${result.content}]]></|QUOTA2API|tool_result>`
   },
 }
 

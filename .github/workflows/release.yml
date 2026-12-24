@@ -153,8 +153,8 @@ jobs:
           set -euo pipefail
           prefix="$(mktemp -d)"
           data="$(mktemp -d)"
-          npm install -g --prefix "$prefix" ./dist/margrop-chat2api-*.tgz
-          "$prefix/bin/chat2api" --port 39480 --host 127.0.0.1 --data-dir "$data" > "$data/server.log" 2>&1 &
+          npm install -g --prefix "$prefix" ./dist/margrop-quota2api-*.tgz
+          "$prefix/bin/quota2api" --port 39480 --host 127.0.0.1 --data-dir "$data" > "$data/server.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for _ in $(seq 1 60); do
@@ -170,13 +170,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: package-npm
-          path: dist/margrop-chat2api-*.tgz
+          path: dist/margrop-quota2api-*.tgz
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
           name: package-extension
-          path: dist/Chat2API-Browser-Extension-*.zip
+          path: dist/Quota2API-Browser-Extension-*.zip
           if-no-files-found: error
 
   # 独立 Job：使用 npm Trusted Publishing（OIDC），需在 npmjs.com 包设置中登记本仓库 release.yml；
@@ -208,7 +208,7 @@ jobs:
           npm --version
           tag=latest
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then tag=next; fi
-          npm publish ./dist/margrop-chat2api-*.tgz --access public --provenance --tag "$tag"
+          npm publish ./dist/margrop-quota2api-*.tgz --access public --provenance --tag "$tag"
 
   fnos:
     name: fnOS FPK (${{ matrix.arch }})
@@ -288,7 +288,7 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          fpks=(dist/Chat2API-FnOS-*.fpk)
+          fpks=(dist/Quota2API-FnOS-*.fpk)
           if [ "${#fpks[@]}" -eq 0 ]; then
             echo "::error::未找到生成的 fpk 安装包"
             exit 1
@@ -308,7 +308,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: package-fnos-${{ matrix.arch }}
-          path: dist/Chat2API-FnOS-*.fpk
+          path: dist/Quota2API-FnOS-*.fpk
           if-no-files-found: error
 
   synology:
@@ -376,7 +376,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: package-synology-${{ matrix.arch }}
-          path: dist/Chat2API-Synology-*.spk
+          path: dist/Quota2API-Synology-*.spk
           if-no-files-found: error
 
   qnap:
@@ -455,7 +455,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: package-qnap-${{ matrix.arch }}
-          path: dist/Chat2API-QNAP-*.qpkg
+          path: dist/Quota2API-QNAP-*.qpkg
           if-no-files-found: error
 
   upload-packages:

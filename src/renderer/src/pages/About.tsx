@@ -205,17 +205,17 @@ export function About() {
     {
       label: t('about.github'),
       icon: Github,
-      url: 'https://github.com/margrop/Chat2API',
+      url: 'https://github.com/margrop/Quota2API',
     },
     {
       label: t('about.documentation'),
       icon: FileText,
-      url: 'https://github.com/margrop/Chat2API/wiki',
+      url: 'https://github.com/margrop/Quota2API/wiki',
     },
     {
       label: t('about.reportIssue'),
       icon: Bug,
-      url: 'https://github.com/margrop/Chat2API/issues',
+      url: 'https://github.com/margrop/Quota2API/issues',
     },
   ]
 
@@ -229,7 +229,7 @@ export function About() {
             <div className="relative w-24 h-24 rounded-[2rem] glass-card p-4 shadow-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] overflow-hidden">
               <img
                 src={logoIcon}
-                alt="Chat2API Logo"
+                alt="Quota2API Logo"
                 className="w-full h-full object-contain drop-shadow-md"
               />
             </div>

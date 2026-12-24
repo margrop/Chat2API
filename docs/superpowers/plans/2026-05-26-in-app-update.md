@@ -575,7 +575,7 @@ Expected output includes:
 {
   "provider": "github",
   "owner": "margrop",
-  "repo": "Chat2API"
+  "repo": "Quota2API"
 }
 ```
 

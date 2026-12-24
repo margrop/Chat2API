@@ -193,8 +193,8 @@ export function formatHealthWebhookPayload(report: AccountHealthReport, isTest: 
   }
 
   const title = isTest
-    ? '[Chat2API] Webhook 告警测试'
-    : `[Chat2API] 账号健康告警：发现 ${report.summary.unhealthyAccounts} 个异常账号`
+    ? '[Quota2API] Webhook 告警测试'
+    : `[Quota2API] 账号健康告警：发现 ${report.summary.unhealthyAccounts} 个异常账号`
 
   const summaryLine = `总计 ${report.summary.totalProviders} 个渠道，${report.summary.totalAccounts} 个账号（正常 ${report.summary.healthyAccounts}，异常 ${report.summary.unhealthyAccounts}）`
   const messageText = isTest
@@ -202,7 +202,7 @@ export function formatHealthWebhookPayload(report: AccountHealthReport, isTest: 
     : `${title}\n${summaryLine}\n${affectedLines.join('\n')}`
 
   return {
-    event: isTest ? 'chat2api.account_health_test' : 'chat2api.account_health_alert',
+    event: isTest ? 'quota2api.account_health_test' : 'quota2api.account_health_alert',
     timestamp: new Date(report.checkedAt).toISOString(),
     title,
     text: messageText,
@@ -452,10 +452,10 @@ export class AccountHealthManager {
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        'User-Agent': 'Chat2API-HealthMonitor/1.0',
+        'User-Agent': 'Quota2API-HealthMonitor/1.0',
       }
       if (webhookSecret && webhookSecret.trim()) {
-        headers['X-Chat2API-Secret'] = webhookSecret.trim()
+        headers['X-Quota2API-Secret'] = webhookSecret.trim()
       }
 
       const response = await axios.post(trimmedUrl, payload, {

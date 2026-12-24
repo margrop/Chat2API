@@ -1,5 +1,5 @@
 /**
- * Web Browser Bridge for Chat2API
+ * Web Browser Bridge for Quota2API
  * Installs window.electronAPI backed by HTTP RPC (/api/web/rpc) and SSE (/api/web/events)
  * when running outside Electron (e.g. Docker Web deployment).
  */
@@ -96,7 +96,7 @@ export function installWebBridge(): void {
     })
 
     if (response.status === 401) {
-      window.dispatchEvent(new CustomEvent('chat2api:web-auth-required'))
+      window.dispatchEvent(new CustomEvent('quota2api:web-auth-required'))
       throw new Error('Authentication required')
     }
 

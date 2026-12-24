@@ -73,13 +73,13 @@ export function Header() {
         <div className="sidebar-logo-icon">
           <img 
             src={logoIcon} 
-            alt="Chat2API" 
+            alt="Quota2API" 
             className="h-7 w-7 object-contain"
           />
         </div>
         <div className="flex flex-col">
           <span className="text-base font-bold text-[var(--text-primary)] leading-tight">
-            Chat2API
+            Quota2API
           </span>
         </div>
       </div>

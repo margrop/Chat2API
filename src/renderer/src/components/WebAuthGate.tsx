@@ -40,11 +40,11 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
       setAuthRequired(true)
       setAuthenticated(false)
     }
-    window.addEventListener('chat2api:web-auth-required', handleAuthRequired)
+    window.addEventListener('quota2api:web-auth-required', handleAuthRequired)
 
     return () => {
       active = false
-      window.removeEventListener('chat2api:web-auth-required', handleAuthRequired)
+      window.removeEventListener('quota2api:web-auth-required', handleAuthRequired)
     }
   }, [isWeb])
 
@@ -55,7 +55,7 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
   if (checking) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
-        <div className="text-sm text-muted-foreground">Loading Chat2API...</div>
+        <div className="text-sm text-muted-foreground">Loading Quota2API...</div>
       </div>
     )
   }
@@ -97,7 +97,7 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
           <div className="h-11 w-11 rounded-full bg-primary/10 text-primary flex items-center justify-center">
             <Lock className="h-5 w-5" />
           </div>
-          <h1 className="text-xl font-semibold">Chat2API Web</h1>
+          <h1 className="text-xl font-semibold">Quota2API Web</h1>
           <p className="text-sm text-muted-foreground">
             Enter your management password to continue
           </p>

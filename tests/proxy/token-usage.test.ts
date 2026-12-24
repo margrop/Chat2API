@@ -43,7 +43,7 @@ test('estimateTextTokens & estimatePromptTokens produce realistic non-1 counts f
   assert.equal(estimateTextTokens(''), 0)
   assert.equal(estimateTextTokens(null), 0)
 
-  const enTokens = estimateTextTokens('Hello world, this is a test message for Chat2API token accounting.')
+  const enTokens = estimateTextTokens('Hello world, this is a test message for Quota2API token accounting.')
   assert.ok(enTokens >= 12 && enTokens <= 25, `unexpected English token estimate: ${enTokens}`)
 
   const zhTokens = estimateTextTokens('你好，请帮我总结一下这篇关于人工智能和大语言模型架构的技术文章。')

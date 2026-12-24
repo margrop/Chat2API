@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Chat2API Credential Sync",
+  "name": "Quota2API Credential Sync",
   "version": "1.6.0",
-  "description": "One-click sync of AI web session cookies and localStorage tokens to your self-hosted Chat2API Web server.",
+  "description": "One-click sync of AI web session cookies and localStorage tokens to your self-hosted Quota2API Web server.",
   "permissions": [
     "cookies",
     "activeTab",
@@ -36,7 +36,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Chat2API Credential Sync",
+    "default_title": "Quota2API Credential Sync",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

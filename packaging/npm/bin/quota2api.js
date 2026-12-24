@@ -1,25 +1,25 @@
 #!/usr/bin/env node
 /**
- * Chat2API CLI entry point (npm global / npx installation)
- *   chat2api [start] [--port 8080] [--host 0.0.0.0] [--data-dir ~/.chat2api] [--password <pwd>]
- *   chat2api version | help
+ * Quota2API CLI entry point (npm global / npx installation)
+ *   quota2api [start] [--port 8080] [--host 0.0.0.0] [--data-dir ~/.quota2api] [--password <pwd>]
+ *   quota2api version | help
  */
 const path = require('node:path')
 const pkg = require('../package.json')
 
-const HELP = `Chat2API v${pkg.version}
+const HELP = `Quota2API v${pkg.version}
 
 用法 / Usage:
-  chat2api [start] [选项]       启动 Web 管理界面与 OpenAI 兼容 API 代理（默认 0.0.0.0:8080）
-  chat2api version              显示当前版本
-  chat2api help                 显示帮助信息
+  quota2api [start] [选项]       启动 Web 管理界面与 OpenAI 兼容 API 代理（默认 0.0.0.0:8080）
+  quota2api version              显示当前版本
+  quota2api help                 显示帮助信息
 
 选项 / Options:
-  -p, --port <端口>             监听端口，默认 8080（环境变量 CHAT2API_PORT / PORT）
-  -H, --host <地址>             监听地址，默认 0.0.0.0（环境变量 CHAT2API_HOST / HOST）
-  -d, --data-dir <目录>         持久化数据目录，默认 ~/.chat2api（环境变量 CHAT2API_DATA_DIR）
-  --password <密码>             Web 管理面板访问密码（环境变量 CHAT2API_WEB_PASSWORD）
-  --encryption-key <密钥>       凭据加密密钥（环境变量 CHAT2API_ENCRYPTION_KEY）
+  -p, --port <端口>             监听端口，默认 8080（环境变量 QUOTA2API_PORT / PORT）
+  -H, --host <地址>             监听地址，默认 0.0.0.0（环境变量 QUOTA2API_HOST / HOST）
+  -d, --data-dir <目录>         持久化数据目录，默认 ~/.quota2api（环境变量 QUOTA2API_DATA_DIR）
+  --password <密码>             Web 管理面板访问密码（环境变量 QUOTA2API_WEB_PASSWORD）
+  --encryption-key <密钥>       凭据加密密钥（环境变量 QUOTA2API_ENCRYPTION_KEY）
   -v, --version                 显示版本
   -h, --help                    显示帮助`
 
@@ -73,33 +73,33 @@ try {
     const arg = args[i]
     if (arg === '-p' || arg === '--port' || arg.startsWith('--port=')) {
       const { value, nextIdx } = readFlagValue('--port', args, i)
-      process.env.CHAT2API_PORT = value
+      process.env.QUOTA2API_PORT = value
       i = nextIdx
     } else if (arg === '-H' || arg === '--host' || arg.startsWith('--host=')) {
       const { value, nextIdx } = readFlagValue('--host', args, i)
-      process.env.CHAT2API_HOST = value
+      process.env.QUOTA2API_HOST = value
       i = nextIdx
     } else if (arg === '-d' || arg === '--data-dir' || arg.startsWith('--data-dir=')) {
       const { value, nextIdx } = readFlagValue('--data-dir', args, i)
-      process.env.CHAT2API_DATA_DIR = path.resolve(value)
+      process.env.QUOTA2API_DATA_DIR = path.resolve(value)
       i = nextIdx
     } else if (arg === '--password' || arg.startsWith('--password=')) {
       const { value, nextIdx } = readFlagValue('--password', args, i)
-      process.env.CHAT2API_WEB_PASSWORD = value
+      process.env.QUOTA2API_WEB_PASSWORD = value
       i = nextIdx
     } else if (arg === '--encryption-key' || arg.startsWith('--encryption-key=')) {
       const { value, nextIdx } = readFlagValue('--encryption-key', args, i)
-      process.env.CHAT2API_ENCRYPTION_KEY = value
+      process.env.QUOTA2API_ENCRYPTION_KEY = value
       i = nextIdx
     } else {
       throw new Error(`未知参数：${arg}`)
     }
   }
 } catch (error) {
-  console.error(`[chat2api] ${error.message}\n\n${HELP}`)
+  console.error(`[quota2api] ${error.message}\n\n${HELP}`)
   process.exit(1)
 }
 
-process.env.CHAT2API_RUNTIME = 'web'
-process.env.CHAT2API_RENDERER_DIR = path.join(__dirname, '..', 'renderer')
+process.env.QUOTA2API_RUNTIME = 'web'
+process.env.QUOTA2API_RENDERER_DIR = path.join(__dirname, '..', 'renderer')
 require('../web/server.cjs')

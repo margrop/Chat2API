@@ -72,7 +72,7 @@ async function initializeApp(): Promise<void> {
         height: 800,
         minWidth: 800,
         minHeight: 600,
-        title: 'Chat2API',
+        title: 'Quota2API',
         show: false,
       })
       void loadAppContent(recreated)
@@ -97,7 +97,7 @@ async function setupApp(): Promise<void> {
     height: 800,
     minWidth: 800,
     minHeight: 600,
-    title: 'Chat2API',
+    title: 'Quota2API',
     show: false,
   })
 

@@ -20,39 +20,39 @@ const PROVIDERS = [
 const isZh = (navigator.language || '').toLowerCase().startsWith('zh')
 const I18N = isZh
   ? {
-      subtitle: '一键将已登录的 AI 网页凭据同步到 Chat2API Web',
+      subtitle: '一键将已登录的 AI 网页凭据同步到 Quota2API Web',
       currentTab: '当前标签页',
-      targetLabel: '回调地址或 Chat2API 服务地址',
+      targetLabel: '回调地址或 Quota2API 服务地址',
       tokenLabel: 'Web 访问密码 / Token（回调地址已含 token 时可留空）',
       autoSave: '直接保存到服务端为新账号',
-      syncBtn: '同步凭据到 Chat2API',
+      syncBtn: '同步凭据到 Quota2API',
       syncing: '正在提取并同步...',
       unsupported: '未识别的站点',
       unsupportedHint: '请先打开并登录受支持的 AI 网站（如 DeepSeek、Kimi、智谱、千问等），再点击扩展。',
       detectedHint: (host) => `已识别站点：${host}（自动读取 HttpOnly Cookie 与 localStorage）`,
-      invalidUrl: '请输入有效的 http:// 或 https:// 回调地址或 Chat2API 服务地址',
+      invalidUrl: '请输入有效的 http:// 或 https:// 回调地址或 Quota2API 服务地址',
       syncOk: (fields, saved) =>
         saved
           ? `同步成功！已提取字段：${fields.join(', ')}，并已直接保存到服务端。`
-          : `同步成功！已提取字段：${fields.join(', ')}，请回到 Chat2API Web 弹窗查看自动填充结果。`,
+          : `同步成功！已提取字段：${fields.join(', ')}，请回到 Quota2API Web 弹窗查看自动填充结果。`,
       syncFail: (msg) => `同步失败：${msg}`,
     }
   : {
-      subtitle: 'Sync signed-in AI web credentials to Chat2API Web',
+      subtitle: 'Sync signed-in AI web credentials to Quota2API Web',
       currentTab: 'Current Tab',
-      targetLabel: 'Callback URL or Chat2API Server URL',
+      targetLabel: 'Callback URL or Quota2API Server URL',
       tokenLabel: 'Web Password / Token (optional if in Callback URL)',
       autoSave: 'Directly save as new account on server',
-      syncBtn: 'Sync Credentials to Chat2API',
+      syncBtn: 'Sync Credentials to Quota2API',
       syncing: 'Extracting & syncing...',
       unsupported: 'Unsupported site',
       unsupportedHint: 'Open and sign in to a supported AI website (DeepSeek, Kimi, GLM, Qwen, etc.) first.',
       detectedHint: (host) => `Detected: ${host} (reads HttpOnly cookies & localStorage)`,
-      invalidUrl: 'Please enter a valid http:// or https:// Callback URL or Chat2API Server URL',
+      invalidUrl: 'Please enter a valid http:// or https:// Callback URL or Quota2API Server URL',
       syncOk: (fields, saved) =>
         saved
           ? `Synced! Extracted: ${fields.join(', ')} and saved to server.`
-          : `Synced! Extracted: ${fields.join(', ')}. Return to Chat2API Web dialog to review.`,
+          : `Synced! Extracted: ${fields.join(', ')}. Return to Quota2API Web dialog to review.`,
       syncFail: (msg) => `Sync failed: ${msg}`,
     }
 

@@ -11,7 +11,7 @@ const zlib = require('zlib')
 const ROOT = path.resolve(__dirname, '..')
 const EXT_DIR = path.join(ROOT, 'extension')
 const OUT_DIR = path.join(ROOT, 'out', 'extension')
-const OUT_ZIP = path.join(OUT_DIR, 'chat2api-browser-extension.zip')
+const OUT_ZIP = path.join(OUT_DIR, 'quota2api-browser-extension.zip')
 
 // CRC-32 table
 const crcTable = new Uint32Array(256)
@@ -130,7 +130,7 @@ function main() {
     throw new Error(`Extension directory not found: ${EXT_DIR}`)
   }
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
-  const version = (process.env.CHAT2API_VERSION || pkg.version || '1.6.0').replace(/^v/, '')
+  const version = (process.env.QUOTA2API_VERSION || pkg.version || '1.6.0').replace(/^v/, '')
   const files = collectFiles(EXT_DIR)
   const zipBuf = createZipBuffer(files, version)
 
