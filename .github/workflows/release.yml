@@ -153,7 +153,7 @@ jobs:
           set -euo pipefail
           prefix="$(mktemp -d)"
           data="$(mktemp -d)"
-          npm install -g --prefix "$prefix" ./dist/margrop-quota2api-*.tgz
+          npm install -g --prefix "$prefix" ./dist/quota2api-*.tgz
           "$prefix/bin/quota2api" --port 39480 --host 127.0.0.1 --data-dir "$data" > "$data/server.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
@@ -170,7 +170,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: package-npm
-          path: dist/margrop-quota2api-*.tgz
+          path: dist/quota2api-*.tgz
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
@@ -208,7 +208,7 @@ jobs:
           npm --version
           tag=latest
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then tag=next; fi
-          npm publish ./dist/margrop-quota2api-*.tgz --access public --provenance --tag "$tag"
+          npm publish ./dist/quota2api-*.tgz --access public --provenance --tag "$tag"
 
   fnos:
     name: fnOS FPK (${{ matrix.arch }})

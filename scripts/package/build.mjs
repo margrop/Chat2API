@@ -5,7 +5,7 @@
  *   node scripts/package/build.mjs bundle [--skip-build]
  *       构建共享 Web 服务端与前端产物 dist/bundle（web/server.cjs + renderer/）
  *   node scripts/package/build.mjs npm
- *       生成 npm CLI 包目录 dist/npm 并执行 npm pack 输出 dist/margrop-quota2api-<version>.tgz
+ *       生成 npm CLI 包目录 dist/npm 并执行 npm pack 输出 dist/quota2api-<version>.tgz
  *   node scripts/package/build.mjs fnos --arch x86|arm [--key <私钥> --cert <证书> | --nosign]
  *       打包飞牛OS fpk（需要 fnpack；签名也可通过环境变量 FNOS_SIGN_KEY / FNOS_SIGN_CERT 指定）
  *   node scripts/package/build.mjs synology [--arch x86_64|arm64 --image <镜像.tar.gz>]
@@ -147,7 +147,7 @@ function buildNpm() {
   }
 
   writeJson(path.join(out, 'package.json'), {
-    name: '@margrop/quota2api',
+    name: 'quota2api',
     version,
     description: 'Quota2API Web & OpenAI-compatible API proxy server (shared codebase with Quota2API Desktop)',
     keywords: ['quota2api', 'openai', 'proxy', 'ai', 'llm', 'deepseek', 'kimi', 'qwen', 'glm', 'minimax'],
@@ -162,7 +162,7 @@ function buildNpm() {
 
   fs.mkdirSync(DIST, { recursive: true })
   run('npm', ['pack', '--pack-destination', DIST], { cwd: out })
-  log(`npm 包已生成：dist/margrop-quota2api-${version}.tgz`)
+  log(`npm 包已生成：dist/quota2api-${version}.tgz`)
 }
 
 function buildFnos() {

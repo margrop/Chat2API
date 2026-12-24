@@ -63,7 +63,7 @@ jobs:
           node scripts/package/build.mjs qnap
           prefix="$(mktemp -d)"
           data="$(mktemp -d)"
-          npm install -g --prefix "$prefix" ./dist/margrop-quota2api-*.tgz
+          npm install -g --prefix "$prefix" ./dist/quota2api-*.tgz
           "$prefix/bin/quota2api" --port 39481 --host 127.0.0.1 --data-dir "$data" > "$data/server.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
