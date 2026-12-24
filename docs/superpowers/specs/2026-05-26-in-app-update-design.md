@@ -112,7 +112,7 @@ About 页面改为 updater 状态机：
 ```json
 "publish": {
   "provider": "github",
-  "owner": "xiaoY233",
+  "owner": "margrop",
   "repo": "Chat2API"
 }
 ```

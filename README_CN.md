@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="README.md">English</a> | <a href="https://chat2api-doc.vercel.app/">官网介绍</a> | <a href="https://chat2api-doc.vercel.app/docs">文档</a></strong>
+  <strong><a href="README.md">English</a> | <a href="https://github.com/margrop/Chat2API">项目主页</a> | <a href="https://github.com/margrop/Chat2API/wiki">文档</a></strong>
 </p>
 
 <p align="center">
