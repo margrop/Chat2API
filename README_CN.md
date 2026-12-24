@@ -5,7 +5,7 @@
 <h1 align="center">Quota2API</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v1.4.1-blue?style=flat-square&logo=github" alt="Release">
+  <img src="https://img.shields.io/github/v/release/margrop/Quota2API?style=flat-square&logo=github&label=Release" alt="Release">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square" alt="License">
   <br>
   <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Electron-33+-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"></a>
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="README.md">English</a> | <a href="https://github.com/margrop/Quota2API">项目主页</a> | <a href="https://github.com/margrop/Quota2API/wiki">文档</a></strong>
+  <strong><a href="README.md">English</a> | <a href="https://quota2api.margrop.net/">官方网站</a> | <a href="https://github.com/margrop/Quota2API">项目主页</a> | <a href="https://github.com/margrop/Quota2API/wiki">文档</a></strong>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  Quota2API 通过驱动各大模型的官方 Web UI，实现 0 成本接入主流 AI 大模型。支持 DeepSeek、GLM、Kimi、MiniMax、Qwen、Z.ai 等渠道，可无缝连接 openlcaw、Cline、Roo-Code 等工具，让任何 OpenAI 兼容客户端即刻可用。
+  Quota2API（基于 Chat2API fork 并持续演进）通过驱动各大模型的官方 Web UI，将网页端 AI 额度转化为统一的 OpenAI 兼容 API 网关，覆盖桌面端、Docker Web、NAS 套件与 npm CLI。支持 DeepSeek、GLM、Kimi、MiniMax、Qwen、Z.ai 等渠道，可无缝连接 openlcaw、Cline、Roo-Code 等工具，让任何 OpenAI 兼容客户端即刻可用。
 </p>
 
 ![Product Preview](docs/screenshots/preview.png)

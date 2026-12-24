@@ -5,7 +5,7 @@
 <h1 align="center">Quota2API</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v1.4.1-blue?style=flat-square&logo=github" alt="Release">
+  <img src="https://img.shields.io/github/v/release/margrop/Quota2API?style=flat-square&logo=github&label=Release" alt="Release">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square" alt="License">
   <br>
   <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Electron-33+-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"></a>
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="README_CN.md">中文</a> | <a href="https://github.com/margrop/Quota2API">Project Home</a> | <a href="https://github.com/margrop/Quota2API/wiki">Documentation</a></strong>
+  <strong><a href="README_CN.md">中文</a> | <a href="https://quota2api.margrop.net/">Website</a> | <a href="https://github.com/margrop/Quota2API">Project Home</a> | <a href="https://github.com/margrop/Quota2API/wiki">Documentation</a></strong>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  Quota2API enables zero-cost access to leading AI models by leveraging official web UIs. It supports providers such as DeepSeek, GLM, Kimi, MiniMax, Qwen, and Z.ai, and seamlessly integrates with tools like openlcaw, Cline, and Roo-Code — making any OpenAI-compatible client work out of the box.
+  Quota2API (forked and evolved from Chat2API) turns official AI web quotas into a unified OpenAI-compatible API gateway across Desktop, Docker Web, NAS, and npm CLI. It supports providers such as DeepSeek, GLM, Kimi, MiniMax, Qwen, and Z.ai, and seamlessly integrates with tools like openlcaw, Cline, and Roo-Code — making any OpenAI-compatible client work out of the box.
 </p>
 
 ![Product Preview](docs/screenshots/preview.png)

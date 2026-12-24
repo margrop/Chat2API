@@ -1020,14 +1020,15 @@
     "confirmDelete": "确定要删除此模型吗？"
   },
   "about": {
-    "tagline": "多平台 AI 服务统一管理工具",
+    "tagline": "将网页端 AI 额度转化为统一的 OpenAI 兼容 API 网关",
     "links": "链接",
     "github": "GitHub 仓库",
     "documentation": "文档",
     "reportIssue": "报告问题",
     "appUpdates": "应用更新",
     "credits": "由开源社区 ❤️ 制作",
-    "builtWith": "基于 Electron、React、TypeScript、Tailwind CSS、Zustand、Koa 等优秀的开源项目构建。"
+    "builtWith": "基于 Electron、React、TypeScript、Tailwind CSS、Zustand、Koa 等优秀的开源项目构建。",
+    "website": "官方网站"
   },
   "prompts": {
     "title": "工具调用模拟",

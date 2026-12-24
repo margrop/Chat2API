@@ -203,6 +203,11 @@ export function About() {
 
   const links = [
     {
+      label: t('about.website'),
+      icon: Globe,
+      url: 'https://quota2api.margrop.net/',
+    },
+    {
       label: t('about.github'),
       icon: Github,
       url: 'https://github.com/margrop/Quota2API',

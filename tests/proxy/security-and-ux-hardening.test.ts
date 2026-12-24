@@ -54,7 +54,7 @@ test('UX consistency: Settings ?tab= deep-link, repository URLs, and zh/en i18n 
 
   assert.equal(settingsSource.includes('useSearchParams'), true)
   assert.equal(aboutSource.includes('https://github.com/margrop/Quota2API'), true)
-  assert.equal(aboutSource.includes('xiaoY233/Quota2API'), false)
+  assert.equal(aboutSource.includes('xiaoY233/Chat2API'), false)
   assert.equal(pkg.homepage, 'https://github.com/margrop/Quota2API')
 
   const zh = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'src/renderer/src/i18n/locales/zh-CN.json'), 'utf8'))

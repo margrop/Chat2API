@@ -1020,14 +1020,15 @@
     "confirmDelete": "Are you sure you want to delete this model?"
   },
   "about": {
-    "tagline": "Multi-platform AI Service Unified Management Tool",
+    "tagline": "Turn official AI web quotas into a unified OpenAI-compatible API gateway",
     "links": "Links",
     "github": "GitHub Repository",
     "documentation": "Documentation",
     "reportIssue": "Report Issue",
     "appUpdates": "Application Updates",
     "credits": "Made with ❤️ by the Open Source Community",
-    "builtWith": "Built with Electron, React, TypeScript, Tailwind CSS, Zustand, Koa and other amazing open source projects."
+    "builtWith": "Built with Electron, React, TypeScript, Tailwind CSS, Zustand, Koa and other amazing open source projects.",
+    "website": "Official Website"
   },
   "prompts": {
     "title": "Function Calling Simulation",
