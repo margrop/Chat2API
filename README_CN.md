@@ -1,8 +1,8 @@
-# Chat2API
-
 <p align="center">
-  <img src="build/icons.png" alt="Chat2API Logo" width="128" height="128">
+  <img src="docs/banner.png" alt="Quota2API — 将网页端 AI 额度转为统一 API 网关" width="100%">
 </p>
+
+<h1 align="center">Quota2API</h1>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Release-v1.4.1-blue?style=flat-square&logo=github" alt="Release">
