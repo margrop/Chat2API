@@ -210,7 +210,7 @@ export function About() {
     {
       label: t('about.documentation'),
       icon: FileText,
-      url: 'https://chat2api-doc.vercel.app/',
+      url: 'https://github.com/margrop/Chat2API/wiki',
     },
     {
       label: t('about.reportIssue'),

@@ -574,7 +574,7 @@ Expected output includes:
 ```json
 {
   "provider": "github",
-  "owner": "xiaoY233",
+  "owner": "margrop",
   "repo": "Chat2API"
 }
 ```
