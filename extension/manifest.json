@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Quota2API Credential Sync",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "One-click sync of AI web session cookies and localStorage tokens to your self-hosted Quota2API Web server.",
   "permissions": [
     "cookies",
