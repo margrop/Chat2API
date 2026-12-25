@@ -9,6 +9,7 @@ import https from 'https'
 import net from 'net'
 import tls from 'tls'
 import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios'
+import { maskProxyUrl } from '../../utils/configMasking'
 
 export type ProxyPoolStrategy = 'round-robin' | 'random'
 
@@ -421,11 +422,11 @@ export class OutboundProxyPool {
     strategy: ProxyPoolStrategy
     cooldowns: Record<string, number>
   } {
-    const urls = this.getEffectiveUrls()
+    const urls = this.getEffectiveUrls().map((url) => maskProxyUrl(url))
     const cooldowns: Record<string, number> = {}
     for (const [url, clearsAt] of this.cooldowns.entries()) {
       if (clearsAt > now) {
-        cooldowns[url] = Math.ceil((clearsAt - now) / 1000)
+        cooldowns[maskProxyUrl(url)] = Math.ceil((clearsAt - now) / 1000)
       } else {
         this.cooldowns.delete(url)
       }

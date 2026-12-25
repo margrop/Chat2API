@@ -140,16 +140,40 @@ export class FileStore<T extends Record<string, unknown> = Record<string, unknow
     this.writeToDisk(this.data)
   }
 
+  private static readonly FORBIDDEN_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'])
+
+  private parseSafePath(key: string): string[] {
+    const parts = String(key).split('.')
+    for (const part of parts) {
+      if (FileStore.FORBIDDEN_SEGMENTS.has(part)) {
+        throw new Error(`Forbidden store key segment: ${part}`)
+      }
+    }
+    return parts
+  }
+
+  private assertSafeObjectKeys(obj: Record<string, unknown>): void {
+    for (const key of Object.keys(obj)) {
+      if (FileStore.FORBIDDEN_SEGMENTS.has(key)) {
+        throw new Error(`Forbidden store key: ${key}`)
+      }
+    }
+  }
+
   get<K extends keyof T>(key: K): T[K]
   get<R = unknown>(key: string, defaultValue?: R): R
   get(key: string, defaultValue?: unknown): unknown {
     if (!key) {
       return this.data
     }
-    const parts = String(key).split('.')
+    const parts = this.parseSafePath(key)
     let current: unknown = this.data
     for (const part of parts) {
-      if (current == null || typeof current !== 'object' || !(part in (current as Record<string, unknown>))) {
+      if (
+        current == null ||
+        typeof current !== 'object' ||
+        !Object.prototype.hasOwnProperty.call(current, part)
+      ) {
         return defaultValue
       }
       current = (current as Record<string, unknown>)[part]
@@ -159,6 +183,7 @@ export class FileStore<T extends Record<string, unknown> = Record<string, unknow
 
   set(key: string | Partial<T>, value?: unknown): void {
     if (typeof key === 'object' && key !== null) {
+      this.assertSafeObjectKeys(key as Record<string, unknown>)
       this.data = {
         ...this.data,
         ...clone(key),
@@ -167,11 +192,15 @@ export class FileStore<T extends Record<string, unknown> = Record<string, unknow
       return
     }
 
-    const parts = String(key).split('.')
+    const parts = this.parseSafePath(key)
     let current: Record<string, unknown> = this.data
     for (let i = 0; i < parts.length - 1; i++) {
       const part = parts[i]
-      if (current[part] == null || typeof current[part] !== 'object') {
+      if (
+        !Object.prototype.hasOwnProperty.call(current, part) ||
+        current[part] == null ||
+        typeof current[part] !== 'object'
+      ) {
         current[part] = {}
       }
       current = current[part] as Record<string, unknown>
@@ -185,16 +214,24 @@ export class FileStore<T extends Record<string, unknown> = Record<string, unknow
   }
 
   delete(key: string): void {
-    const parts = String(key).split('.')
+    const parts = this.parseSafePath(key)
     let current: Record<string, unknown> = this.data
     for (let i = 0; i < parts.length - 1; i++) {
-      const next = current[parts[i]]
+      const part = parts[i]
+      if (!Object.prototype.hasOwnProperty.call(current, part)) {
+        return
+      }
+      const next = current[part]
       if (next == null || typeof next !== 'object') {
         return
       }
       current = next as Record<string, unknown>
     }
-    delete current[parts[parts.length - 1]]
+    const lastPart = parts[parts.length - 1]
+    if (!Object.prototype.hasOwnProperty.call(current, lastPart)) {
+      return
+    }
+    delete current[lastPart]
     this.writeToDisk(this.data)
   }
 
