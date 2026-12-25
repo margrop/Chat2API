@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -61,31 +60,31 @@ function Tooltip({ label, children }: { label: string; children: React.ReactNode
 export function Sidebar() {
   const { t } = useTranslation()
   const { sidebarCollapsed, toggleSidebar } = useSettingsStore()
-  const { blockers, isDialogOpen, confirmNavigation, cancelNavigation } = useNavigationStore()
+  const {
+    blockers,
+    isDialogOpen,
+    setPendingNavigation,
+    confirmNavigation,
+    cancelNavigation,
+  } = useNavigationStore()
   const navigate = useNavigate()
   const location = useLocation()
-  const [pendingHref, setPendingHref] = useState<string | null>(null)
 
   const hasBlockers = blockers.length > 0
 
   const handleNavigation = (href: string) => {
     if (hasBlockers && location.pathname !== href) {
-      setPendingHref(href)
+      setPendingNavigation(() => navigate(href))
     } else {
       navigate(href)
     }
   }
 
   const handleConfirmNavigation = () => {
-    if (pendingHref) {
-      navigate(pendingHref)
-      setPendingHref(null)
-    }
     confirmNavigation()
   }
 
   const handleCancelNavigation = () => {
-    setPendingHref(null)
     cancelNavigation()
   }
 

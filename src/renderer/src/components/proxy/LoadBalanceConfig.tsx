@@ -40,11 +40,17 @@ export function LoadBalanceConfig({ onConfigChange }: LoadBalanceConfigProps) {
   }, [])
 
   useEffect(() => {
+    if (hasChanges) return
     setSelectedStrategy(loadBalanceStrategy)
-    setWeights(accountWeights)
     initialStrategyRef.current = loadBalanceStrategy
-    initialWeightsRef.current = accountWeights
-  }, [])
+    if (accountWeights.length > 0) {
+      setWeights((prev) => {
+        if (prev.length === 0) return accountWeights
+        return prev.map((item) => accountWeights.find((w) => w.accountId === item.accountId) || item)
+      })
+      initialWeightsRef.current = accountWeights
+    }
+  }, [loadBalanceStrategy, accountWeights, hasChanges])
 
   const fetchAccounts = async () => {
     try {
@@ -92,8 +98,12 @@ export function LoadBalanceConfig({ onConfigChange }: LoadBalanceConfigProps) {
     setLoadBalanceStrategy(selectedStrategy)
     setAccountWeights(weights)
     
+    const accountWeightsRecord = Object.fromEntries(
+      weights.map((w) => [w.accountId, w.weight])
+    )
     const success = await saveAppConfig({
       loadBalanceStrategy: selectedStrategy,
+      accountWeights: accountWeightsRecord,
     })
 
     if (success) {

@@ -95,21 +95,82 @@ export const useSettingsStore = create<SettingsState>()(
         }
       },
       minimizeToTray: true,
-      setMinimizeToTray: (enabled) => set({ minimizeToTray: enabled }),
+      setMinimizeToTray: async (enabled) => {
+        set({ minimizeToTray: enabled })
+        try {
+          await window.electronAPI.config.update({ minimizeToTray: enabled })
+        } catch (error) {
+          console.error('Failed to update minimizeToTray:', error)
+        }
+      },
       closeBehavior: 'minimize',
-      setCloseBehavior: (behavior) => set({ closeBehavior: behavior }),
+      setCloseBehavior: async (behavior) => {
+        set({ closeBehavior: behavior })
+        try {
+          await window.electronAPI.config.update({ closeBehavior: behavior })
+        } catch (error) {
+          console.error('Failed to update closeBehavior:', error)
+        }
+      },
       enableNotifications: true,
-      setEnableNotifications: (enabled) => set({ enableNotifications: enabled }),
+      setEnableNotifications: async (enabled) => {
+        set({ enableNotifications: enabled })
+        try {
+          await window.electronAPI.config.update({ enableNotifications: enabled })
+        } catch (error) {
+          console.error('Failed to update enableNotifications:', error)
+        }
+      },
       logLevel: 'info',
-      setLogLevel: (level) => set({ logLevel: level }),
+      setLogLevel: async (level) => {
+        set({ logLevel: level })
+        try {
+          await window.electronAPI.config.update({ logLevel: level })
+        } catch (error) {
+          console.error('Failed to update logLevel:', error)
+        }
+      },
       logRetentionDays: 30,
-      setLogRetentionDays: (days) => set({ logRetentionDays: days }),
+      setLogRetentionDays: async (days) => {
+        set({ logRetentionDays: days })
+        try {
+          await window.electronAPI.config.update({ logRetentionDays: days })
+        } catch (error) {
+          console.error('Failed to update logRetentionDays:', error)
+        }
+      },
       maxLogs: 10000,
-      setMaxLogs: (count) => set({ maxLogs: count }),
+      setMaxLogs: async (count) => {
+        set({ maxLogs: count })
+        try {
+          await window.electronAPI.config.update({ maxLogs: count })
+        } catch (error) {
+          console.error('Failed to update maxLogs:', error)
+        }
+      },
       credentialEncryption: true,
-      setCredentialEncryption: (enabled) => set({ credentialEncryption: enabled }),
+      setCredentialEncryption: () => set({ credentialEncryption: true }),
       logDesensitization: true,
-      setLogDesensitization: (enabled) => set({ logDesensitization: enabled }),
+      setLogDesensitization: async (enabled) => {
+        set({ logDesensitization: enabled })
+        const currentReqLog = get().config?.requestLogConfig ?? {
+          enabled: true,
+          maxEntries: 200,
+          includeBodies: false,
+          maxBodyChars: 8000,
+          redactSensitiveData: true,
+        }
+        try {
+          await get().updateConfig({
+            requestLogConfig: {
+              ...currentReqLog,
+              redactSensitiveData: enabled,
+            },
+          })
+        } catch (error) {
+          console.error('Failed to update logDesensitization:', error)
+        }
+      },
       config: null,
       setConfig: (config) => set({ config }),
       updateConfig: async (updates) => {
@@ -138,10 +199,18 @@ export const useSettingsStore = create<SettingsState>()(
       fetchConfig: async () => {
         try {
           const config = await window.electronAPI.config.get()
-          set({ 
+          set({
             config,
             autoStart: config.autoStart,
             autoStartProxy: config.autoStartProxy,
+            minimizeToTray: config.minimizeToTray ?? true,
+            closeBehavior: config.closeBehavior || 'minimize',
+            enableNotifications: config.enableNotifications ?? true,
+            logLevel: config.logLevel || 'info',
+            logRetentionDays: config.logRetentionDays ?? 30,
+            maxLogs: config.maxLogs ?? 10000,
+            credentialEncryption: true,
+            logDesensitization: config.requestLogConfig?.redactSensitiveData ?? true,
             oauthProxyMode: config.oauthProxyMode || 'system',
             language: config.language || 'en-US',
           })

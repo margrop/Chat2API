@@ -251,6 +251,12 @@ export interface AppConfig {
   rateLimitCooldownSeconds?: number
   /** Outbound multi-proxy pool configuration */
   outboundProxyPool?: OutboundProxyPoolConfig
+  maxLogs?: number
+  closeBehavior?: 'minimize' | 'close' | 'ask'
+  enableNotifications?: boolean
+  enableCors?: boolean
+  corsOrigin?: string
+  accountWeights?: Record<string, number>
 }
 
 export type { CheckinConfig, CheckinRecord, CheckinStatus, CheckinSchedulerStatus }

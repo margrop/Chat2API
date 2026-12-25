@@ -8,8 +8,6 @@ import { Lock, FileText } from 'lucide-react'
 export function SecuritySettings() {
   const { t } = useTranslation()
   const {
-    credentialEncryption,
-    setCredentialEncryption,
     logDesensitization,
     setLogDesensitization,
   } = useSettingsStore()
@@ -31,8 +29,9 @@ export function SecuritySettings() {
             </div>
             <Switch
               id="credential-encryption"
-              checked={credentialEncryption}
-              onCheckedChange={setCredentialEncryption}
+              checked={true}
+              disabled
+              aria-readonly="true"
             />
           </div>
         </CardContent>
