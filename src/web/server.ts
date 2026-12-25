@@ -382,7 +382,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   // Configure ProxyServer in single-port Web-hosted mode before core handler init
   proxyServer.enableWebHostedMode(port, host)
 
-  const transport = createWebRpcTransport(pkg.version || '1.6.1')
+  const transport = createWebRpcTransport(pkg.version || '1.7.0-beta.1')
   await registerCoreHandlers(transport, {
     autoStartProxy,
     defaultProxyPort: port,
@@ -500,7 +500,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         sendJson(res, 200, {
           authRequired: Boolean(webPassword),
           authenticated: isRequestAuthenticated(req),
-          version: pkg.version || '1.6.1',
+          version: pkg.version || '1.7.0-beta.1',
           extensionAvailable: Boolean(resolveExtensionZipPath()),
         })
         return
