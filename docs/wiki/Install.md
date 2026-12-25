@@ -6,10 +6,39 @@
 
 | 环境 | 建议 |
 | --- | --- |
-| macOS、Windows、Linux 单机 | 在 [Releases](https://github.com/margrop/Quota2API/releases) 选对应系统和 CPU 架构的安装包。需要内置浏览器登录时选桌面版 |
+| macOS、Windows、Linux 单机 | 推荐通过下方命令行包管理器（Homebrew / Winget / Scoop / APT）安装，或在 [Releases](https://github.com/margrop/Quota2API/releases) 下载对应安装包。需要内置浏览器登录时选桌面版 |
 | 常驻服务器、局域网共享 | Docker Compose，数据目录独立挂载 |
 | 群晖、飞牛、威联通 | 若对应版本提供套件，按架构选择 .spk、.fpk 或 .qpkg，核对套件依赖 |
 | 已有 Node.js 环境 | 从源码构建 Web 版，或使用仓库说明中的 npm CLI |
+
+## 命令行包管理器安装（桌面端）
+
+- **macOS（Homebrew Cask，Apple Silicon & Intel）**：
+  ```bash
+  brew tap margrop/tap
+  brew install --cask quota2api
+  # 后续升级
+  brew upgrade --cask quota2api
+  ```
+- **Windows（Winget）**：
+  ```powershell
+  winget install margrop.Quota2API
+  # 后续升级
+  winget upgrade margrop.Quota2API
+  ```
+- **Windows（Scoop，便携版）**：
+  ```powershell
+  scoop bucket add margrop https://github.com/margrop/scoop-bucket
+  scoop install quota2api
+  # 后续升级
+  scoop update quota2api
+  ```
+- **Linux（Debian / Ubuntu APT，支持 `amd64` 与 `arm64`）**：
+  ```bash
+  curl -fsSL https://blog.margrop.net/apt-repo/KEY.gpg | sudo gpg --dearmor -o /usr/share/keyrings/quota2api.gpg
+  echo "deb [signed-by=/usr/share/keyrings/quota2api.gpg] https://blog.margrop.net/apt-repo stable main" | sudo tee /etc/apt/sources.list.d/quota2api.list
+  sudo apt update && sudo apt install quota2api
+  ```
 
 ## 使用仓库自带的 Docker Compose
 

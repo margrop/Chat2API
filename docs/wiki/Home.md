@@ -30,6 +30,6 @@ Quota2API（基于 Chat2API fork 并持续演进，官方网站：[quota2api.mar
 
 在手机、另一台电脑或容器里，`127.0.0.1` 指向它自己。请把主机和端口换成管理员提供的地址。截图中端口为演示值。
 
-本手册对应 Web v1.6.0 中文界面，使用隔离演示数据。不同版本、账号权益及上游服务可能影响选项和模型。可在 **关于** 查看当前版本。
+本手册对应 Web v1.6.2 中文界面，使用隔离演示数据。不同版本、账号权益及上游服务可能影响选项和模型。可在 **关于** 查看当前版本。
 
 [项目仓库](https://github.com/margrop/Quota2API) · [发布版本](https://github.com/margrop/Quota2API/releases) · [反馈问题](https://github.com/margrop/Quota2API/issues)
