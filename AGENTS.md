@@ -15,9 +15,9 @@ npm run dev:win          # Start dev server (Windows)
 
 # Build
 npm run build            # Build the application
-npm run build:mac        # Build for macOS (dmg, zip)
-npm run build:win        # Build for Windows (nsis)
-npm run build:linux      # Build for Linux (AppImage, deb)
+npm run build:mac        # Build for macOS (arm64 dmg)
+npm run build:win        # Build for Windows (x64 nsis, portable)
+npm run build:linux      # Build for Linux (x64/arm64 AppImage, x64 deb, x64 tar.gz)
 npm run build:all        # Build for all platforms
 
 # Preview production build
@@ -95,11 +95,9 @@ For models without native function calling, prompts are injected via `promptInje
 
 ## Data Storage
 
-Application data is stored in `~/.quota2api/`:
-- `config.json` - Application configuration
-- `providers.json` - Provider settings
-- `accounts.json` - Account credentials (encrypted)
-- `logs/` - Request logs
+Application data is stored in `~/.quota2api/` (or `QUOTA2API_DATA_DIR` in Web/Docker mode):
+- `data.json` - Unified persistent store (configuration, providers, encrypted accounts, model mappings, statistics)
+- `logs/` - Request logs (`request-logs.ndjson`) and application logs (`app-logs.ndjson`)
 
 ## Tech Stack
 
@@ -155,7 +153,7 @@ Adding a new provider requires modifications across 4 layers: Provider Config, O
 |------|---------|
 | `src/main/providers/builtin/<provider>.ts` | Provider configuration definition |
 | `src/main/providers/builtin/index.ts` | Register provider in `builtinProviders` array |
-| `src/main/store/types.ts` | Sync to `BUILTIN_PROVIDERS` array |
+| `src/main/store/types.ts` | Re-exports `BUILTIN_PROVIDERS` from `src/main/providers/builtin/index.ts` (single source of truth) |
 
 #### 2. OAuth Authentication Layer (Required)
 
@@ -247,7 +245,7 @@ export const builtinProviderMap: Record<string, BuiltinProviderConfig> = {
 export { providerConfig }
 ```
 
-**CRITICAL**: Must also update `src/main/store/types.ts` `BUILTIN_PROVIDERS` array with identical configuration.
+**Note**: `src/main/store/types.ts` directly re-exports `BUILTIN_PROVIDERS` from `src/main/providers/builtin/index.ts`, so `src/main/providers/builtin/` is the single source of truth.
 
 #### Step 3: OAuth Adapter
 
@@ -590,14 +588,9 @@ if (path === 'thinking') {
 }
 ```
 
-### Model List Synchronization
+### Model List Single Source of Truth
 
-**CRITICAL**: Model list must be defined in TWO locations:
-
-1. `src/main/providers/builtin/<provider>.ts` - `supportedModels` array
-2. `src/main/store/types.ts` - `BUILTIN_PROVIDERS` array
-
-Both must be identical, otherwise configuration won't take effect.
+Built-in provider configurations and `supportedModels` live in `src/main/providers/builtin/<provider>.ts` and are registered in `src/main/providers/builtin/index.ts`. `src/main/store/types.ts` re-exports `BUILTIN_PROVIDERS` directly from `src/main/providers/builtin/index.ts`.
 
 ### Testing Checklist
 
@@ -614,20 +607,6 @@ Both must be identical, otherwise configuration won't take effect.
 
 ## Updating Provider Configuration
 
-When updating provider configuration (e.g., model list, description, help text), you MUST update **both** locations:
-
-1. **`src/main/providers/builtin/<provider>.ts`** - Provider config module
-2. **`src/main/store/types.ts`** - `BUILTIN_PROVIDERS` array
-
-The `initializeDefaultProviders()` method in `store.ts` syncs configuration from `BUILTIN_PROVIDERS` to persistent storage on app startup. If only one location is updated, the changes will not be reflected in the UI.
-
-Example: When updating Z.ai model list:
-```typescript
-// 1. src/main/providers/builtin/zai.ts
-supportedModels: ['GLM-5-Turbo', 'GLM-5', 'GLM-4.7', ...]
-
-// 2. src/main/store/types.ts (BUILTIN_PROVIDERS array)
-supportedModels: ['GLM-5-Turbo', 'GLM-5', 'GLM-4.7', ...]
-```
+When updating a built-in provider configuration (e.g., model list, description, help text), update **`src/main/providers/builtin/<provider>.ts`** (and ensure it is exported in `src/main/providers/builtin/index.ts`). `src/main/store/types.ts` automatically re-exports `BUILTIN_PROVIDERS` from `src/main/providers/builtin/index.ts`, and `initializeDefaultProviders()` in `store.ts` syncs configuration to persistent storage on app startup.
 
 **Important**: Users must restart the app after configuration updates to see the changes.

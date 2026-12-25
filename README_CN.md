@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  Quota2API（基于 Chat2API fork 并持续演进）通过驱动各大模型的官方 Web UI，将网页端 AI 额度转化为统一的 OpenAI 兼容 API 网关，覆盖桌面端、Docker Web、NAS 套件与 npm CLI。支持 DeepSeek、GLM、Kimi、MiniMax、Qwen、Z.ai 等渠道，可无缝连接 openlcaw、Cline、Roo-Code 等工具，让任何 OpenAI 兼容客户端即刻可用。
+  Quota2API（基于 Chat2API fork 并持续演进）通过驱动各大模型的官方 Web UI，将网页端 AI 额度转化为统一的 OpenAI 兼容 API 网关，覆盖桌面端、Docker Web、NAS 套件与 npm CLI。支持 DeepSeek、GLM、Kimi、MiniMax、Qwen、Z.ai 等渠道，可无缝连接 openclaw、Cline、Roo-Code 等工具，让任何 OpenAI 兼容客户端即刻可用。
 </p>
 
 ![Product Preview](docs/screenshots/preview.png)
@@ -31,7 +31,7 @@
 ## ✨ 功能特性
 
 - OpenAI 兼容 API：提供标准 OpenAI 兼容接口，无缝对接现有工具
-- 多服务商支持：支持 DeepSeek、GLM、Kimi、MiniMax、Mimo、Perplexity、Qwen、Qwen AI、Z.ai 等
+- 多服务商支持：内置 16 家服务商（DeepSeek、GLM、Kimi、MiniMax、Mimo、Perplexity、Qwen、Qwen AI、Z.ai、ModelScope、LongCat、QuWork、WorkBuddy、Trae、Qoder、豆包 Doubao）并支持自定义服务商
 - 🆕 上下文管理：智能对话上下文管理，支持滑动窗口、Token 限制和总结压缩策略
 - 🆕 工具调用支持：通过提示词工程为所有模型提供通用工具调用能力，兼容 Cherry Studio、Kilo Code 等客户端
 - 🆕 模型映射：灵活的模型名称映射，支持通配符和首选服务商/账户选择
@@ -75,12 +75,11 @@
 
 从 [GitHub Releases](https://github.com/margrop/Quota2API/releases) 下载最新版本：
 
-| 平台                    | 下载文件                                   |
-| --------------------- | -------------------------------------- |
-| macOS (Apple Silicon) | `Quota2API-x.x.x-arm64.dmg`             |
-| macOS (Intel)         | `Quota2API-x.x.x-x64.dmg`               |
-| Windows               | `Quota2API-x.x.x-x64-setup.exe`         |
-| Linux                 | `Quota2API-x.x.x-x64.AppImage` 或 `.deb` |
+| 平台                    | 下载文件                                                                |
+| --------------------- | ------------------------------------------------------------------- |
+| macOS (Apple Silicon) | `Quota2API-x.x.x-mac-arm64.dmg`                                     |
+| Windows               | `Quota2API-x.x.x-x64-setup.exe` 或 `Quota2API-x.x.x-x64-portable.exe` |
+| Linux                 | `Quota2API-x.x.x-x64/arm64.AppImage`、`.deb`（`x64`）或 `.tar.gz`（`x64`） |
 
 ### 从源码构建
 
@@ -107,9 +106,9 @@ npx electron-vite dev 2>&1
 ```bash
 npm run typecheck          # 运行全量 TypeScript 类型检查（主进程 + 渲染进程）
 npm run build              # 构建应用
-npm run build:mac          # 构建 macOS 版本 (dmg, zip)
-npm run build:win          # 构建 Windows 版本 (nsis)
-npm run build:linux        # 构建 Linux 版本 (AppImage, deb)
+npm run build:mac          # 构建 macOS 版本 (arm64 dmg)
+npm run build:win          # 构建 Windows 版本 (x64 nsis, portable)
+npm run build:linux        # 构建 Linux 版本 (x64/arm64 AppImage, x64 deb, x64 tar.gz)
 npm run build:all          # 构建所有平台
 npm run build:web          # 构建独立 Web / Docker 服务端与共享前端
 npm run start:web          # 本地启动独立 Web 服务
@@ -134,11 +133,12 @@ docker run -d \
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
+| `QUOTA2API_HOST` | `127.0.0.1`（Docker 中为 `0.0.0.0`） | Web 管理后台与 `/v1` 代理监听地址 |
 | `QUOTA2API_PORT` | `8080` | Web 管理后台与 `/v1` 代理共用的监听端口 |
 | `QUOTA2API_DATA_DIR` | `/data` | 账号、配置与日志持久化目录 |
-| `QUOTA2API_WEB_PASSWORD` | *(空)* | Web 管理后台访问密码（非本机访问时强烈建议设置） |
-| `QUOTA2API_ENCRYPTION_KEY` | *(空)* | 可选 AES-256-GCM 密钥，用于加密持久化 `/data/data.json` |
-| `QUOTA2API_PROXY_AUTO_START` | `true` | 容器启动时自动开启 `/v1` 代理服务 |
+| `QUOTA2API_WEB_PASSWORD` | *(非回环绑定时自动生成)* | Web 管理后台访问密码（也支持 `QUOTA2API_WEB_PASSWORD_FILE`） |
+| `QUOTA2API_ENCRYPTION_KEY` | *(首次启动自动生成)* | 可选 AES-256-GCM 主密钥，用于加密 `/data/data.json`（也支持 `QUOTA2API_ENCRYPTION_KEY_FILE`） |
+| `QUOTA2API_PROXY_AUTO_START` | `true`（Docker Web）/ `false`（桌面端） | 启动时是否自动开启 `/v1` 代理服务 |
 
 ### NAS 套件（群晖 / 飞牛OS / 威联通）与 npm CLI
 
@@ -197,7 +197,7 @@ client = OpenAI(
 )
 
 response = client.chat.completions.create(
-    model="deepseek-v4-flash",
+    model="deepseek-v4.1-flash",
     messages=[
         {"role": "user", "content": "你好，你是谁？"}
     ]
@@ -232,8 +232,8 @@ print(response.choices[0].message.content)
 ## ⚙️ 设置选项
 
 - **端口**：更改代理监听端口（默认：8080）
-- **路由策略**：轮询（Round Robin）或填充优先（Fill First）
-- **自动启动**：应用启动时自动启动代理
+- **路由策略**：轮询（Round Robin）、填充优先（Fill First）或故障转移（Failover）
+- **自动启动**：应用启动时自动启动代理（桌面端默认为 `false`，Docker Web 默认为 `true`）
 - **主题**：浅色、深色或跟随系统
 - **语言**：英文或简体中文
 
@@ -242,20 +242,23 @@ print(response.choices[0].message.content)
 ```
 Quota2API/
 ├── src/
-│   ├── main/                    # Electron 主进程
-│   │   ├── index.ts            # 应用入口
-│   │   ├── tray.ts             # 系统托盘集成
-│   │   ├── proxy/              # 代理服务器管理
-│   │   ├── ipc/                # IPC 处理器
-│   │   └── utils/              # 工具函数
-│   ├── preload/                # 上下文桥接
-│   └── renderer/               # React 前端
-│       ├── components/         # UI 组件
-│       ├── pages/              # 页面组件
-│       ├── stores/             # Zustand 状态
-│       └── hooks/              # 自定义 Hooks
-├── build/                      # 构建资源
-└── scripts/                    # 构建脚本
+│   ├── main/                    # 共享后端与 Electron 主进程
+│   │   ├── index.ts             # 桌面端应用入口
+│   │   ├── proxy/               # Koa 代理服务、负载均衡与供应商适配器
+│   │   ├── providers/           # 16 家内置供应商与自定义供应商管理
+│   │   ├── oauth/               # 应用内 OAuth、cURL 解析与 Token 校验
+│   │   ├── checkin/             # 每日自动签到调度器与适配器
+│   │   ├── ipc/                 # IPC 处理器与通道定义
+│   │   ├── store/               # 加密持久化存储与日志管理
+│   │   └── tray/                # 系统托盘集成
+│   ├── web/                     # 独立 Web / Docker / NAS HTTP 与 RPC 服务
+│   ├── preload/                 # Electron 上下文桥接
+│   ├── renderer/                # 共享 React 18 + Tailwind 前端
+│   └── shared/                  # 主进程、Web 端与渲染进程共享类型
+├── extension/                   # 配套 Chrome/Edge Manifest V3 浏览器扩展
+├── packaging/                   # Docker、npm CLI、群晖、飞牛OS 与威联通打包脚本
+├── build/                       # 桌面端构建资源
+└── scripts/                     # 构建、测试与打包脚本
 ```
 
 ## 🔧 技术栈
@@ -272,12 +275,10 @@ Quota2API/
 
 ## 📁 数据存储
 
-应用数据存储在 `~/.quota2api/` 目录下：
+应用数据存储在 `~/.quota2api/`（Web / Docker 模式下为 `QUOTA2API_DATA_DIR`）目录下：
 
-- `config.json` - 应用配置
-- `providers.json` - 服务商设置
-- `accounts.json` - 账户凭证（加密）
-- `logs/` - 请求日志
+- `data.json` - 统一持久化存储文件（应用配置、服务商、加密账户凭证、模型映射与统计）
+- `logs/` - 请求日志（`request-logs.ndjson`）与应用日志（`app-logs.ndjson`）
 
 ## ❓ 常见问题
 

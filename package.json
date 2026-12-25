@@ -139,7 +139,7 @@
     ],
     "fileAssociations": [
       {
-        "ext": "c2a",
+        "ext": "q2a",
         "name": "Quota2API Config",
         "description": "Quota2API 配置文件",
         "role": "Editor"
