@@ -18,8 +18,10 @@ const HELP = `Quota2API v${pkg.version}
   -p, --port <端口>             监听端口，默认 8080（环境变量 QUOTA2API_PORT / PORT）
   -H, --host <地址>             监听地址，默认 127.0.0.1（环境变量 QUOTA2API_HOST / HOST）
   -d, --data-dir <目录>         持久化数据目录，默认 ~/.quota2api（环境变量 QUOTA2API_DATA_DIR）
-  --password <密码>             Web 管理面板访问密码（环境变量 QUOTA2API_WEB_PASSWORD）
-  --encryption-key <密钥>       凭据加密密钥（环境变量 QUOTA2API_ENCRYPTION_KEY）
+  --password-file <路径>        从 0600 文件读取 Web 管理密码（环境变量 QUOTA2API_WEB_PASSWORD_FILE）
+  --encryption-key-file <路径>  从 0600 文件读取凭据加密密钥（环境变量 QUOTA2API_ENCRYPTION_KEY_FILE）
+  --password <密码>             [不推荐] Web 管理面板密码（建议使用环境变量或 --password-file）
+  --encryption-key <密钥>       [不推荐] 凭据加密密钥（建议使用环境变量或 --encryption-key-file）
   -v, --version                 显示版本
   -h, --help                    显示帮助`
 
@@ -83,11 +85,21 @@ try {
       const { value, nextIdx } = readFlagValue('--data-dir', args, i)
       process.env.QUOTA2API_DATA_DIR = path.resolve(value)
       i = nextIdx
+    } else if (arg === '--password-file' || arg.startsWith('--password-file=')) {
+      const { value, nextIdx } = readFlagValue('--password-file', args, i)
+      process.env.QUOTA2API_WEB_PASSWORD_FILE = path.resolve(value)
+      i = nextIdx
+    } else if (arg === '--encryption-key-file' || arg.startsWith('--encryption-key-file=')) {
+      const { value, nextIdx } = readFlagValue('--encryption-key-file', args, i)
+      process.env.QUOTA2API_ENCRYPTION_KEY_FILE = path.resolve(value)
+      i = nextIdx
     } else if (arg === '--password' || arg.startsWith('--password=')) {
+      console.warn('[quota2api][Security] Passing --password via CLI exposes it in process lists; prefer QUOTA2API_WEB_PASSWORD_FILE.')
       const { value, nextIdx } = readFlagValue('--password', args, i)
       process.env.QUOTA2API_WEB_PASSWORD = value
       i = nextIdx
     } else if (arg === '--encryption-key' || arg.startsWith('--encryption-key=')) {
+      console.warn('[quota2api][Security] Passing --encryption-key via CLI exposes it in process lists; prefer QUOTA2API_ENCRYPTION_KEY_FILE.')
       const { value, nextIdx } = readFlagValue('--encryption-key', args, i)
       process.env.QUOTA2API_ENCRYPTION_KEY = value
       i = nextIdx

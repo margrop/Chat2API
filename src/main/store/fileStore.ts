@@ -14,39 +14,63 @@ export interface FileStoreOptions<T extends Record<string, unknown>> {
   encryptionKey?: string
 }
 
-const ENCRYPTED_PREFIX = 'c2a-enc-v1:'
+const ENCRYPTED_PREFIX_V1 = 'c2a-enc-v1:'
+const ENCRYPTED_PREFIX_V2 = 'c2a-enc-v2:'
+const HKDF_INFO = Buffer.from('quota2api-filestore-v2', 'utf8')
 
 function clone<T>(value: T): T {
   if (value === undefined) return value
   return JSON.parse(JSON.stringify(value)) as T
 }
 
-function deriveAesKey(secret: string): Buffer {
+function deriveLegacyAesKeyV1(secret: string): Buffer {
   return crypto.createHash('sha256').update(secret, 'utf8').digest()
 }
 
+function deriveSaltedAesKeyV2(secret: string, salt: Buffer): Buffer {
+  return Buffer.from(
+    crypto.hkdfSync('sha256', Buffer.from(secret, 'utf8'), salt, HKDF_INFO, 32)
+  )
+}
+
+function isEncryptedPayload(raw: string): boolean {
+  return raw.startsWith(ENCRYPTED_PREFIX_V2) || raw.startsWith(ENCRYPTED_PREFIX_V1)
+}
+
 function encryptPayload(plaintext: string, secret: string): string {
-  const key = deriveAesKey(secret)
+  const salt = crypto.randomBytes(16)
+  const key = deriveSaltedAesKeyV2(secret, salt)
   const iv = crypto.randomBytes(12)
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv)
   const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
   const authTag = cipher.getAuthTag()
-  const payload = Buffer.concat([iv, authTag, encrypted]).toString('base64')
-  return `${ENCRYPTED_PREFIX}${payload}`
+  const payload = Buffer.concat([salt, iv, authTag, encrypted]).toString('base64')
+  return `${ENCRYPTED_PREFIX_V2}${payload}`
 }
 
 function decryptPayload(raw: string, secret: string): string {
-  if (!raw.startsWith(ENCRYPTED_PREFIX)) {
-    return raw
+  if (raw.startsWith(ENCRYPTED_PREFIX_V2)) {
+    const buf = Buffer.from(raw.slice(ENCRYPTED_PREFIX_V2.length), 'base64')
+    const salt = buf.subarray(0, 16)
+    const iv = buf.subarray(16, 28)
+    const authTag = buf.subarray(28, 44)
+    const ciphertext = buf.subarray(44)
+    const key = deriveSaltedAesKeyV2(secret, salt)
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv)
+    decipher.setAuthTag(authTag)
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8')
   }
-  const key = deriveAesKey(secret)
-  const buf = Buffer.from(raw.slice(ENCRYPTED_PREFIX.length), 'base64')
-  const iv = buf.subarray(0, 12)
-  const authTag = buf.subarray(12, 28)
-  const ciphertext = buf.subarray(28)
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv)
-  decipher.setAuthTag(authTag)
-  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8')
+  if (raw.startsWith(ENCRYPTED_PREFIX_V1)) {
+    const key = deriveLegacyAesKeyV1(secret)
+    const buf = Buffer.from(raw.slice(ENCRYPTED_PREFIX_V1.length), 'base64')
+    const iv = buf.subarray(0, 12)
+    const authTag = buf.subarray(12, 28)
+    const ciphertext = buf.subarray(28)
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv)
+    decipher.setAuthTag(authTag)
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8')
+  }
+  return raw
 }
 
 export class FileStore<T extends Record<string, unknown> = Record<string, unknown>> {
@@ -77,7 +101,7 @@ export class FileStore<T extends Record<string, unknown> = Record<string, unknow
       return initial
     }
 
-    const decoded = raw.startsWith(ENCRYPTED_PREFIX)
+    const decoded = isEncryptedPayload(raw)
       ? (() => {
           if (!this.encryptionKey) {
             throw new Error(

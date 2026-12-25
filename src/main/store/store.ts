@@ -1,3 +1,5 @@
+import crypto from 'crypto'
+import fs from 'fs'
 /**
  * Credential Storage Module - Core Storage Implementation
  * Uses electron-store for persistent storage
@@ -63,6 +65,8 @@ class StoreManager {
   private initializationError: Error | null = null
   private requestLogManager: RequestLogManager | null = null
   private appLogManager: AppLogManager | null = null
+  private plaintextFallbackWarned: boolean = false
+  private storageEncryptionActive: boolean = false
 
   setMainWindow(window: BrowserWindow | null): void {
     this.mainWindow = window
@@ -104,12 +108,9 @@ class StoreManager {
     const storagePath = this.getStoragePath()
 
     try {
-      this.store = new Store({
-        name: 'data',
-        cwd: storagePath,
-        defaults: this.getDefaultData(),
-        encryptionKey: this.getEncryptionKey(),
-      })
+      const encryptionKey = this.getEncryptionKey(storagePath)
+      this.storageEncryptionActive = Boolean(encryptionKey)
+      this.store = this.openStoreWithLegacyMigration(storagePath, encryptionKey)
 
       await this.initializeAppLogManager(storagePath)
       await this.initializeRequestLogManager(storagePath)
@@ -124,11 +125,13 @@ class StoreManager {
       // Try to recover by backing up corrupted data and reinitializing
       try {
         await this.recoverFromCorruptedData(storagePath)
+        const recoveryKey = this.getEncryptionKey(storagePath)
+        this.storageEncryptionActive = Boolean(recoveryKey)
         this.store = new Store({
           name: 'data',
           cwd: storagePath,
           defaults: this.getDefaultData(),
-          encryptionKey: this.getEncryptionKey(),
+          encryptionKey: recoveryKey,
         })
         await this.initializeAppLogManager(storagePath)
         await this.initializeRequestLogManager(storagePath)
@@ -148,21 +151,76 @@ class StoreManager {
    * Backup the corrupted file and create a new one
    */
   private async recoverFromCorruptedData(storagePath: string): Promise<void> {
-    const { renameSync, existsSync } = await import('fs')
+    const { renameSync, existsSync, chmodSync } = await import('fs')
     const { join } = await import('path')
-    
+
     const dataPath = join(storagePath, 'data.json')
     const backupPath = join(storagePath, `data.corrupted.${Date.now()}.json`)
-    
+
     if (existsSync(dataPath)) {
-      console.log('[Store] Backing up corrupted data file to:', backupPath)
+      console.warn('[Store][Security] Backing up corrupted data file to:', backupPath)
       try {
         renameSync(dataPath, backupPath)
-        console.log('[Store] Corrupted data file backed up successfully')
+        try {
+          chmodSync(backupPath, 0o600)
+        } catch {
+          // ignore chmod failures on filesystems that do not support POSIX modes
+        }
+        console.warn(
+          '[Store][Security] Corrupted data backup created with mode 0600. It may contain historical credentials; please review or delete it after recovery.'
+        )
       } catch (backupError) {
         console.error('[Store] Failed to backup corrupted data:', backupError)
         throw backupError
       }
+    }
+  }
+
+  /**
+   * Expose whether at-rest storage encryption is currently active.
+   */
+  isStorageEncrypted(): boolean {
+    return this.storageEncryptionActive
+  }
+
+  private openStoreWithLegacyMigration(storagePath: string, encryptionKey: string | undefined): StoreType {
+    const LEGACY_DESKTOP_KEY = 'quota2api-fixed-encryption-key-v1'
+    try {
+      return new Store({
+        name: 'data',
+        cwd: storagePath,
+        defaults: this.getDefaultData(),
+        encryptionKey,
+      })
+    } catch (firstError) {
+      // One-time migration from legacy fixed desktop encryption key to per-install CSPRNG key
+      if (!isWebRuntime() && encryptionKey && encryptionKey !== LEGACY_DESKTOP_KEY) {
+        try {
+          const legacyStore = new Store({
+            name: 'data',
+            cwd: storagePath,
+            defaults: this.getDefaultData(),
+            encryptionKey: LEGACY_DESKTOP_KEY,
+          })
+          const migratedData = JSON.parse(JSON.stringify(legacyStore.store)) as StoreSchema
+          const dataFile = join(storagePath, 'data.json')
+          if (fs.existsSync(dataFile)) {
+            fs.unlinkSync(dataFile)
+          }
+          const newStore = new Store({
+            name: 'data',
+            cwd: storagePath,
+            defaults: this.getDefaultData(),
+            encryptionKey,
+          })
+          newStore.store = migratedData
+          console.log('[Store][Security] Migrated storage from legacy encryption key to per-install CSPRNG master key')
+          return newStore
+        } catch {
+          // fall through and rethrow original error
+        }
+      }
+      throw firstError
     }
   }
 
@@ -180,20 +238,80 @@ class StoreManager {
    * Note: electron-store uses this key to encrypt/decrypt the data file,
    * so it must be stable across app restarts
    */
-  private getEncryptionKey(): string | undefined {
+  private readSecretFromFile(filePath: string | undefined): string | undefined {
+    if (!filePath?.trim()) return undefined
+    try {
+      if (fs.existsSync(filePath.trim())) {
+        const value = fs.readFileSync(filePath.trim(), 'utf8').trim()
+        if (value) return value
+      }
+    } catch (error) {
+      console.warn('[Store][Security] Failed to read secret file:', error instanceof Error ? error.message : String(error))
+    }
+    return undefined
+  }
+
+  private getOrCreateWebEncryptionKey(storagePath: string): string {
+    const fromFile = this.readSecretFromFile(process.env.QUOTA2API_ENCRYPTION_KEY_FILE)
+    if (fromFile) return fromFile
+
+    const fromEnv = process.env.QUOTA2API_ENCRYPTION_KEY?.trim()
+    if (fromEnv) return fromEnv
+
+    const keyFile = join(storagePath, '.encryption-key')
+    const existing = this.readSecretFromFile(keyFile)
+    if (existing) return existing
+
+    const generated = crypto.randomBytes(32).toString('hex')
+    fs.mkdirSync(storagePath, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(keyFile, `${generated}
+`, { encoding: 'utf8', mode: 0o600 })
+    try {
+      fs.chmodSync(keyFile, 0o600)
+    } catch {
+      // ignore chmod errors on unsupported filesystems
+    }
+    console.log(`[Store][Security] Generated per-install encryption key file (${keyFile}) with mode 0600`)
+    return generated
+  }
+
+  private getOrCreateDesktopMasterKey(storagePath: string, safeStorage: { encryptString: (s: string) => Buffer; decryptString: (b: Buffer) => string }): string {
+    const keyFile = join(storagePath, '.master-key.enc')
+    if (fs.existsSync(keyFile)) {
+      const wrapped = fs.readFileSync(keyFile)
+      const decrypted = safeStorage.decryptString(wrapped).trim()
+      if (decrypted) return decrypted
+    }
+
+    const generated = crypto.randomBytes(32).toString('hex')
+    const wrapped = Buffer.from(safeStorage.encryptString(generated))
+    fs.mkdirSync(storagePath, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(keyFile, wrapped, { mode: 0o600 })
+    try {
+      fs.chmodSync(keyFile, 0o600)
+    } catch {
+      // ignore chmod errors on unsupported filesystems
+    }
+    return generated
+  }
+
+  private getEncryptionKey(storagePath: string = this.getStoragePath()): string | undefined {
     if (isWebRuntime()) {
-      const envKey = process.env.QUOTA2API_ENCRYPTION_KEY?.trim()
-      return envKey || undefined
+      return this.getOrCreateWebEncryptionKey(storagePath)
     }
     try {
       const electron = getElectronModule()
       if (electron?.safeStorage?.isEncryptionAvailable()) {
-        // Use a fixed key - electron-store will use this to encrypt/decrypt data
-        // The key itself is not stored in the data file, only used for encryption
-        return 'quota2api-fixed-encryption-key-v1'
+        return this.getOrCreateDesktopMasterKey(storagePath, electron.safeStorage)
+      }
+      if (!this.plaintextFallbackWarned) {
+        this.plaintextFallbackWarned = true
+        console.warn(
+          '[Store][Security] OS keyring encryption (safeStorage) is unavailable; local credentials are not OS-encrypted.'
+        )
       }
     } catch (error) {
-      console.warn('Encryption unavailable, using unencrypted storage:', error)
+      console.warn('[Store][Security] Encryption unavailable, using unencrypted storage:', error)
     }
     return undefined
   }
@@ -426,8 +544,12 @@ class StoreManager {
         const encrypted = Buffer.from(electron.safeStorage.encryptString(data))
         return encrypted.toString('base64')
       }
+      if (!isWebRuntime() && !this.plaintextFallbackWarned) {
+        this.plaintextFallbackWarned = true
+        console.warn('[Store][Security] safeStorage unavailable; credential encryption fell back to plaintext')
+      }
     } catch (error) {
-      console.error('Failed to encrypt data:', error)
+      console.error('[Store][Security] Failed to encrypt data; falling back to plaintext:', error)
     }
     return data
   }

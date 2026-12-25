@@ -95,8 +95,8 @@ quota2api_ensure_image() {
 
 quota2api_prune_old_images() {
     repo="${QUOTA2API_IMAGE%:*}"
-    for old in $(quota2api_docker images --format '{{.Repository}}:{{.Tag}}' "${repo}" 2>/dev/null); do
-        if [ "${old}" != "${QUOTA2API_IMAGE}" ]; then
+    quota2api_docker images --format '{{.Repository}}:{{.Tag}}' "${repo}" 2>/dev/null | while IFS= read -r old; do
+        if [ -n "${old}" ] && [ "${old}" != "${QUOTA2API_IMAGE}" ]; then
             quota2api_docker rmi "${old}" >/dev/null 2>&1 || true
         fi
     done
@@ -137,7 +137,6 @@ quota2api_start_container() {
     quota2api_ensure_dirs || return 1
     quota2api_ensure_encryption_key || return 1
     quota2api_ensure_image || return 1
-    enc_key="$(cat "${QUOTA2API_DATA_DIR}/.encryption-key" 2>/dev/null || true)"
     quota2api_docker rm -f "${QUOTA2API_CONTAINER_NAME}" >/dev/null 2>&1 || true
     quota2api_docker run -d \
         --name "${QUOTA2API_CONTAINER_NAME}" \
@@ -150,7 +149,7 @@ quota2api_start_container() {
         -e QUOTA2API_HOST=0.0.0.0 \
         -e QUOTA2API_DATA_DIR=/data \
         -e QUOTA2API_PROXY_AUTO_START=true \
-        -e "QUOTA2API_ENCRYPTION_KEY=${enc_key}" \
+        -e QUOTA2API_ENCRYPTION_KEY_FILE=/data/.encryption-key \
         "${QUOTA2API_IMAGE}" >/dev/null || return 1
     quota2api_prune_old_images
     quota2api_wait_health
