@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  Quota2API (forked and evolved from Chat2API) turns official AI web quotas into a unified OpenAI-compatible API gateway across Desktop, Docker Web, NAS, and npm CLI. It supports providers such as DeepSeek, GLM, Kimi, MiniMax, Qwen, and Z.ai, and seamlessly integrates with tools like openlcaw, Cline, and Roo-Code — making any OpenAI-compatible client work out of the box.
+  Quota2API (forked and evolved from Chat2API) turns official AI web quotas into a unified OpenAI-compatible API gateway across Desktop, Docker Web, NAS, and npm CLI. It supports providers such as DeepSeek, GLM, Kimi, MiniMax, Qwen, and Z.ai, and seamlessly integrates with tools like openclaw, Cline, and Roo-Code — making any OpenAI-compatible client work out of the box.
 </p>
 
 ![Product Preview](docs/screenshots/preview.png)
@@ -31,7 +31,7 @@
 ## ✨ Features
 
 - OpenAI Compatible API: Provides standard OpenAI-compatible API endpoints for seamless integration
-- Multi-Provider Support: Connect DeepSeek, GLM, Kimi, MiniMax, Mimo, Perplexity, Qwen, Qwen AI, and Z.ai
+- Multi-Provider Support: 16 built-in providers (DeepSeek, GLM, Kimi, MiniMax, Mimo, Perplexity, Qwen, Qwen AI, Z.ai, ModelScope, LongCat, QuWork, WorkBuddy, Trae, Qoder, Doubao) plus custom providers
 - 🆕 Context Management: Intelligent conversation context management with sliding window, token limit, and summary strategies
 - 🆕 Function Calling Support: Universal tool calling capability for all models via prompt engineering, compatible with Cherry Studio, Kilo Code, and other clients
 - 🆕 Model Mapping: Flexible model name mapping with wildcard support and preferred provider/account selection
@@ -75,12 +75,11 @@ Provider adaptation notes and manual model-addition guides are in [docs/provider
 
 Download the latest release from [GitHub Releases](https://github.com/margrop/Quota2API/releases):
 
-| Platform              | Download                                |
-| --------------------- | --------------------------------------- |
-| macOS (Apple Silicon) | `Quota2API-x.x.x-arm64.dmg`              |
-| macOS (Intel)         | `Quota2API-x.x.x-x64.dmg`                |
-| Windows               | `Quota2API-x.x.x-x64-setup.exe`          |
-| Linux                 | `Quota2API-x.x.x-x64.AppImage` or `.deb` |
+| Platform              | Download                                                            |
+| --------------------- | ------------------------------------------------------------------- |
+| macOS (Apple Silicon) | `Quota2API-x.x.x-mac-arm64.dmg`                                     |
+| Windows               | `Quota2API-x.x.x-x64-setup.exe` or `Quota2API-x.x.x-x64-portable.exe` |
+| Linux                 | `Quota2API-x.x.x-x64/arm64.AppImage`, `.deb` (`x64`), or `.tar.gz` (`x64`) |
 
 ### Build from Source
 
@@ -107,9 +106,9 @@ npx electron-vite dev 2>&1
 ```bash
 npm run typecheck          # Run full TypeScript check (main + renderer)
 npm run build              # Build the application
-npm run build:mac          # Build for macOS (dmg, zip)
-npm run build:win          # Build for Windows (nsis)
-npm run build:linux        # Build for Linux (AppImage, deb)
+npm run build:mac          # Build for macOS (arm64 dmg)
+npm run build:win          # Build for Windows (x64 nsis, portable)
+npm run build:linux        # Build for Linux (x64/arm64 AppImage, x64 deb, x64 tar.gz)
 npm run build:all          # Build for all platforms
 npm run build:web          # Build standalone Web / Docker server + shared UI
 npm run start:web          # Run standalone Web server locally
@@ -134,11 +133,12 @@ docker run -d \
 
 | Environment Variable | Default | Description |
 | --- | --- | --- |
+| `QUOTA2API_HOST` | `127.0.0.1` (`0.0.0.0` in Docker) | Bind address for the Web UI and `/v1` proxy server |
 | `QUOTA2API_PORT` | `8080` | HTTP port for both Web UI and `/v1` OpenAI proxy |
 | `QUOTA2API_DATA_DIR` | `/data` | Persistent storage directory for accounts, config, and logs |
-| `QUOTA2API_WEB_PASSWORD` | *(empty)* | Optional password protecting the Web management UI (recommended outside localhost) |
-| `QUOTA2API_ENCRYPTION_KEY` | *(empty)* | Optional AES-256-GCM key to encrypt `/data/data.json` at rest |
-| `QUOTA2API_PROXY_AUTO_START` | `true` | Automatically start the `/v1` proxy service on container startup |
+| `QUOTA2API_WEB_PASSWORD` | *(auto-generated on non-loopback)* | Password protecting the Web management UI (also supports `QUOTA2API_WEB_PASSWORD_FILE`) |
+| `QUOTA2API_ENCRYPTION_KEY` | *(auto-generated per install)* | Optional AES-256-GCM master key for `/data/data.json` (also supports `QUOTA2API_ENCRYPTION_KEY_FILE`) |
+| `QUOTA2API_PROXY_AUTO_START` | `true` (Docker Web) / `false` (Desktop) | Automatically start the `/v1` proxy service on startup |
 
 ### NAS Packages (Synology / fnOS / QNAP) & npm CLI
 
@@ -197,7 +197,7 @@ client = OpenAI(
 )
 
 response = client.chat.completions.create(
-    model="deepseek-v4-flash",
+    model="deepseek-v4.1-flash",
     messages=[
         {"role": "user", "content": "Hello, who are you?"}
     ]
@@ -232,8 +232,8 @@ For security, you can enable API Key authentication:
 ## ⚙️ Settings
 
 - **Port**: Change the proxy listening port (default: 8080)
-- **Routing Strategy**: Round Robin or Fill First
-- **Auto-start**: Launch proxy automatically on app startup
+- **Routing Strategy**: Round Robin, Fill First, or Failover
+- **Auto-start**: Launch proxy automatically on app startup (defaults to `false` on Desktop, `true` in Docker Web)
 - **Theme**: Light, Dark, or System preference
 - **Language**: English or Simplified Chinese
 
@@ -242,20 +242,23 @@ For security, you can enable API Key authentication:
 ```
 Quota2API/
 ├── src/
-│   ├── main/                    # Electron main process
-│   │   ├── index.ts            # App entry point
-│   │   ├── tray.ts             # System tray integration
-│   │   ├── proxy/              # Proxy server management
-│   │   ├── ipc/                # IPC handlers
-│   │   └── utils/              # Utilities
-│   ├── preload/                # Context bridge
-│   └── renderer/               # React frontend
-│       ├── components/         # UI components
-│       ├── pages/              # Page components
-│       ├── stores/             # Zustand state
-│       └── hooks/              # Custom hooks
-├── build/                      # Build resources
-└── scripts/                    # Build scripts
+│   ├── main/                    # Shared backend & Electron main process
+│   │   ├── index.ts             # Electron app entry point
+│   │   ├── proxy/               # Koa proxy server, load balancer & provider adapters
+│   │   ├── providers/           # 16 built-in providers & custom provider manager
+│   │   ├── oauth/               # In-app OAuth, cURL parser & token validation
+│   │   ├── checkin/             # Daily check-in scheduler & provider adapters
+│   │   ├── ipc/                 # IPC handlers & channels
+│   │   ├── store/               # Encrypted FileStore/electron-store & log managers
+│   │   └── tray/                # System tray integration
+│   ├── web/                     # Standalone Web / Docker / NAS HTTP & RPC server
+│   ├── preload/                 # Electron context bridge
+│   ├── renderer/                # Shared React 18 + Tailwind frontend
+│   └── shared/                  # Shared types across main, web & renderer
+├── extension/                   # Companion Chrome/Edge Manifest V3 extension
+├── packaging/                   # Docker, npm CLI, Synology, fnOS & QNAP packages
+├── build/                       # Desktop build resources
+└── scripts/                     # Build, test & packaging scripts
 ```
 
 ## 🔧 Tech Stack
@@ -272,12 +275,10 @@ Quota2API/
 
 ## 📁 Data Storage
 
-Application data is stored in `~/.quota2api/` directory:
+Application data is stored in `~/.quota2api/` (or `QUOTA2API_DATA_DIR` in Web/Docker mode):
 
-- `config.json` - Application configuration
-- `providers.json` - Provider settings
-- `accounts.json` - Account credentials (encrypted)
-- `logs/` - Request logs
+- `data.json` - Unified persistent store containing configuration, providers, encrypted accounts, model mappings, and statistics
+- `logs/` - Request logs (`request-logs.ndjson`) and application logs (`app-logs.ndjson`)
 
 ## ❓ FAQ
 

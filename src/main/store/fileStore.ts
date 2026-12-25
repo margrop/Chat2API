@@ -14,8 +14,9 @@ export interface FileStoreOptions<T extends Record<string, unknown>> {
   encryptionKey?: string
 }
 
-const ENCRYPTED_PREFIX_V1 = 'c2a-enc-v1:'
-const ENCRYPTED_PREFIX_V2 = 'c2a-enc-v2:'
+const LEGACY_ENCRYPTED_PREFIX_V1 = 'c2a-enc-v1:'
+const LEGACY_ENCRYPTED_PREFIX_V2 = 'c2a-enc-v2:'
+const ENCRYPTED_PREFIX_V2 = 'q2a-enc-v2:'
 const HKDF_INFO = Buffer.from('quota2api-filestore-v2', 'utf8')
 
 function clone<T>(value: T): T {
@@ -34,7 +35,11 @@ function deriveSaltedAesKeyV2(secret: string, salt: Buffer): Buffer {
 }
 
 function isEncryptedPayload(raw: string): boolean {
-  return raw.startsWith(ENCRYPTED_PREFIX_V2) || raw.startsWith(ENCRYPTED_PREFIX_V1)
+  return (
+    raw.startsWith(ENCRYPTED_PREFIX_V2) ||
+    raw.startsWith(LEGACY_ENCRYPTED_PREFIX_V2) ||
+    raw.startsWith(LEGACY_ENCRYPTED_PREFIX_V1)
+  )
 }
 
 function encryptPayload(plaintext: string, secret: string): string {
@@ -49,8 +54,13 @@ function encryptPayload(plaintext: string, secret: string): string {
 }
 
 function decryptPayload(raw: string, secret: string): string {
-  if (raw.startsWith(ENCRYPTED_PREFIX_V2)) {
-    const buf = Buffer.from(raw.slice(ENCRYPTED_PREFIX_V2.length), 'base64')
+  const v2Prefix = raw.startsWith(ENCRYPTED_PREFIX_V2)
+    ? ENCRYPTED_PREFIX_V2
+    : raw.startsWith(LEGACY_ENCRYPTED_PREFIX_V2)
+      ? LEGACY_ENCRYPTED_PREFIX_V2
+      : ''
+  if (v2Prefix) {
+    const buf = Buffer.from(raw.slice(v2Prefix.length), 'base64')
     const salt = buf.subarray(0, 16)
     const iv = buf.subarray(16, 28)
     const authTag = buf.subarray(28, 44)
@@ -60,9 +70,9 @@ function decryptPayload(raw: string, secret: string): string {
     decipher.setAuthTag(authTag)
     return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8')
   }
-  if (raw.startsWith(ENCRYPTED_PREFIX_V1)) {
+  if (raw.startsWith(LEGACY_ENCRYPTED_PREFIX_V1)) {
     const key = deriveLegacyAesKeyV1(secret)
-    const buf = Buffer.from(raw.slice(ENCRYPTED_PREFIX_V1.length), 'base64')
+    const buf = Buffer.from(raw.slice(LEGACY_ENCRYPTED_PREFIX_V1.length), 'base64')
     const iv = buf.subarray(0, 12)
     const authTag = buf.subarray(12, 28)
     const ciphertext = buf.subarray(28)

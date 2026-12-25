@@ -9,7 +9,7 @@ import { FileStore } from '../../src/main/store/fileStore.ts'
 
 const root = process.cwd()
 
-test('FileStore encrypts with salted HKDF-SHA256 (c2a-enc-v2:) and remains backward-compatible with c2a-enc-v1:', () => {
+test('FileStore encrypts with salted HKDF-SHA256 (q2a-enc-v2:) and remains backward-compatible with c2a-enc-v2:/c2a-enc-v1:', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota2api-enc-test-'))
   try {
     const secret = 'test-strong-secret-key-2026'
@@ -21,13 +21,13 @@ test('FileStore encrypts with salted HKDF-SHA256 (c2a-enc-v2:) and remains backw
     })
 
     const raw1 = fs.readFileSync(path.join(tmpDir, 'data.json'), 'utf8')
-    assert.ok(raw1.startsWith('c2a-enc-v2:'), 'Expected salted v2 encryption prefix')
+    assert.ok(raw1.startsWith('q2a-enc-v2:'), 'Expected salted q2a v2 encryption prefix')
     assert.ok(!raw1.includes('initial'), 'Plaintext must not appear in encrypted file')
 
     // Re-writing same value produces different ciphertext due to fresh random salt + IV
     store1.set('secretField', 'initial')
     const raw2 = fs.readFileSync(path.join(tmpDir, 'data.json'), 'utf8')
-    assert.ok(raw2.startsWith('c2a-enc-v2:'))
+    assert.ok(raw2.startsWith('q2a-enc-v2:'))
     assert.notEqual(raw1, raw2)
 
     // Re-opening with same key decrypts properly
@@ -48,6 +48,18 @@ test('FileStore encrypts with salted HKDF-SHA256 (c2a-enc-v2:) and remains backw
         encryptionKey: 'wrong-key',
       })
     })
+
+
+    // Backward compatibility: legacy c2a-enc-v2 payload decrypts cleanly
+    const legacyV2Raw = raw1.replace(/^q2a-enc-v2:/, 'c2a-enc-v2:')
+    fs.writeFileSync(path.join(tmpDir, 'legacy-v2.json'), legacyV2Raw, 'utf8')
+    const storeV2Legacy = new FileStore<{ secretField: string }>({
+      name: 'legacy-v2',
+      cwd: tmpDir,
+      defaults: { secretField: '' },
+      encryptionKey: secret,
+    })
+    assert.equal(storeV2Legacy.get('secretField'), 'initial')
 
     // Backward compatibility: manually write a legacy c2a-enc-v1 payload and ensure it decrypts
     const legacyKey = crypto.createHash('sha256').update(secret, 'utf8').digest()
