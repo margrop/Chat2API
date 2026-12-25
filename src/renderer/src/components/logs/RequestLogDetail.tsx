@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import i18n from '@/i18n'
 import {
   Dialog,
   DialogContent,
@@ -124,7 +125,7 @@ export function RequestLogDetail({ log, onClose }: RequestLogDetailProps) {
   const [activeTab, setActiveTab] = useState('info')
 
   const formatTime = (timestamp: number) => {
-    return new Date(timestamp).toLocaleString('en-US', {
+    return new Date(timestamp).toLocaleString(i18n.language, {
       year: 'numeric',
       month: 'short',
       day: 'numeric',

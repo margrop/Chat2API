@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import i18n from '@/i18n'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useLogsStore } from '@/stores/logsStore'
@@ -137,7 +138,7 @@ export function LogStats({ showTrend = true }: LogStatsProps) {
                   <div className="text-xs text-muted-foreground text-center">
                     <div className="font-medium">{day.total}</div>
                     <div className="text-[10px]">
-                      {new Date(day.date).toLocaleDateString('zh-CN', {
+                      {new Date(day.date).toLocaleDateString(i18n.language, {
                         month: 'numeric',
                         day: 'numeric',
                       })}

@@ -154,8 +154,8 @@ export function Sidebar() {
           <button
             className="sidebar-collapse-btn"
             onClick={toggleSidebar}
-            aria-label={sidebarCollapsed ? t('settings.sidebarCollapsedHelp') : t('settings.sidebarCollapsedHelp')}
-            title={sidebarCollapsed ? t('settings.sidebarCollapsedHelp') : t('settings.sidebarCollapsedHelp')}
+            aria-label={sidebarCollapsed ? t('settings.expandSidebar') : t('settings.collapseSidebar')}
+            title={sidebarCollapsed ? t('settings.expandSidebar') : t('settings.collapseSidebar')}
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen className="h-5 w-5" />

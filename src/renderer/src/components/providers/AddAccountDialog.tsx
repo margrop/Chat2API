@@ -397,14 +397,14 @@ export function AddAccountDialog({
             )}
 
             {validationResult.error && (
-              <div className="flex items-center gap-2 text-sm text-red-500 bg-red-50 p-3 rounded-lg">
+              <div className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg">
                 <AlertCircle className="h-4 w-4 flex-shrink-0" />
                 <span>{validationResult.error}</span>
               </div>
             )}
 
             {validationResult.valid && validationResult.userInfo && (
-              <div className="flex items-center gap-2 text-sm text-green-600 bg-green-50 p-3 rounded-lg">
+              <div className="flex items-center gap-2 text-sm text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-950/40 p-3 rounded-lg">
                 <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
                 <div>
                   <span className="font-medium">{t('providers.validationSuccess')}</span>

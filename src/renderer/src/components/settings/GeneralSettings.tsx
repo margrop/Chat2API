@@ -83,7 +83,7 @@ export function GeneralSettings() {
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
               <Label>{t('settings.closeBehavior')}</Label>
-              <p className="text-sm text-muted-foreground">{t('settings.minimizeToTrayHelp')}</p>
+              <p className="text-sm text-muted-foreground">{t('settings.closeBehaviorHelp')}</p>
             </div>
             <Select
               value={closeBehavior}

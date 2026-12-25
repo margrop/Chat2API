@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AlertCircle, Lock, LogIn, RefreshCw } from 'lucide-react'
 
 interface WebAuthGateProps {
@@ -6,6 +7,7 @@ interface WebAuthGateProps {
 }
 
 export function WebAuthGate({ children }: WebAuthGateProps) {
+  const { t } = useTranslation()
   const isWeb = Boolean((window as any).electronAPI?.isWeb)
   const [checking, setChecking] = useState(isWeb)
   const [authRequired, setAuthRequired] = useState(false)
@@ -27,11 +29,11 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
     } catch {
       // Fail closed on network/server error instead of bypassing authentication
       setAuthenticated(false)
-      setStatusError('Unable to verify authentication status. Please check your connection and retry.')
+      setStatusError(t('webAuth.statusError'))
     } finally {
       setChecking(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     if (!isWeb) return
@@ -57,7 +59,7 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
   if (checking) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
-        <div className="text-sm text-muted-foreground">Loading Quota2API...</div>
+        <div className="text-sm text-muted-foreground">{t('webAuth.loading')}</div>
       </div>
     )
   }
@@ -70,7 +72,7 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
             <div className="h-11 w-11 rounded-full bg-destructive/10 text-destructive flex items-center justify-center">
               <AlertCircle className="h-5 w-5" />
             </div>
-            <h1 className="text-xl font-semibold">Connection Error</h1>
+            <h1 className="text-xl font-semibold">{t('webAuth.connectionError')}</h1>
             <p className="text-sm text-muted-foreground">{statusError}</p>
           </div>
           <button
@@ -79,7 +81,7 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
             className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
           >
             <RefreshCw className="h-4 w-4" />
-            Retry
+            {t('webAuth.retry')}
           </button>
         </div>
       </div>
@@ -104,13 +106,13 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
       })
       const data = (await res.json()) as { ok?: boolean; error?: string }
       if (!res.ok || !data.ok) {
-        setError(data.error || 'Invalid password')
+        setError(data.error || t('webAuth.invalidPassword'))
         return
       }
       setPassword('')
       setAuthenticated(true)
     } catch {
-      setError('Failed to connect to server')
+      setError(t('webAuth.connectFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -123,9 +125,9 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
           <div className="h-11 w-11 rounded-full bg-primary/10 text-primary flex items-center justify-center">
             <Lock className="h-5 w-5" />
           </div>
-          <h1 className="text-xl font-semibold">Quota2API Web</h1>
+          <h1 className="text-xl font-semibold">{t('webAuth.title')}</h1>
           <p className="text-sm text-muted-foreground">
-            Enter your management password to continue
+            {t('webAuth.enterPassword')}
           </p>
         </div>
 
@@ -135,7 +137,7 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
+              placeholder={t('webAuth.passwordPlaceholder')}
               autoFocus
               className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
@@ -148,7 +150,7 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
             className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             <LogIn className="h-4 w-4" />
-            {submitting ? 'Signing in...' : 'Sign In'}
+            {submitting ? t('webAuth.signingIn') : t('webAuth.signIn')}
           </button>
         </form>
       </div>

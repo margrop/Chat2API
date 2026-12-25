@@ -275,7 +275,13 @@
     "clearCooldownTitle": "Click to clear cooldown immediately",
     "clickToAddAccount": "Click below to add your first account or batch import",
     "batchFailedDetails": "Failed Lines",
-    "batchLineNumber": "Line {{line}}"
+    "batchLineNumber": "Line {{line}}",
+    "lastUsed": "Last Used",
+    "createdAt": "Created At",
+    "noRequestData": "No request activity in the last 7 days",
+    "requestsCount": "{{count}} requests",
+    "deleteAccountTitle": "Delete Account",
+    "confirmDeleteAccountDesc": "Are you sure you want to delete account \"{{name}}\"? This action cannot be undone."
   },
   "loginGuide": {
     "getToken": "Get {{provider}} Credentials",
@@ -869,7 +875,9 @@
         "limited": "Limited",
         "failed": "Failed",
         "unsupported": "Unsupported"
-      }
+      },
+      "saveFailed": "Failed to save check-in settings",
+      "runFailed": "Failed to run check-in"
     },
     "healthCheck": {
       "tab": "Health Monitor",
@@ -900,7 +908,12 @@
       "statusDegraded": "Unhealthy accounts detected (HTTP 503)",
       "healthyCount": "{{count}} healthy",
       "unhealthyCount": "{{count}} error"
-    }
+    },
+    "expandSidebar": "Expand sidebar",
+    "collapseSidebar": "Collapse sidebar",
+    "closeBehaviorHelp": "Default action when clicking the window close button",
+    "originalExample": "Original",
+    "maskedExample": "Masked"
   },
   "common": {
     "save": "Save",
@@ -1055,7 +1068,9 @@
     "appUpdates": "Application Updates",
     "credits": "Made with ❤️ by the Open Source Community",
     "builtWith": "Built with Electron, React, TypeScript, Tailwind CSS, Zustand, Koa and other amazing open source projects.",
-    "website": "Official Website"
+    "website": "Official Website",
+    "downloadFailed": "Download failed",
+    "installFailed": "Install failed"
   },
   "prompts": {
     "title": "Function Calling Simulation",
@@ -1250,5 +1265,23 @@
   "doubao": {
     "name": "Doubao",
     "description": "ByteDance Doubao - Daily campaign auto check-in (+200 credits/day)"
+  },
+  "webAuth": {
+    "loading": "Loading Quota2API...",
+    "connectionError": "Connection Error",
+    "statusError": "Unable to verify authentication status. Please check your connection and retry.",
+    "retry": "Retry",
+    "title": "Quota2API Web",
+    "enterPassword": "Enter your management password to continue",
+    "passwordPlaceholder": "Password",
+    "invalidPassword": "Invalid password",
+    "connectFailed": "Failed to connect to server",
+    "signingIn": "Signing in...",
+    "signIn": "Sign In"
+  },
+  "errorBoundary": {
+    "title": "Application Error",
+    "componentStack": "Component Stack",
+    "reload": "Reload"
   }
 }

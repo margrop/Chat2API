@@ -16,7 +16,7 @@ import { useSettingsStore } from '@/stores/settingsStore'
 import { cn } from '@/lib/utils'
 
 export function Dashboard() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const {
     proxyStatus,
@@ -135,7 +135,7 @@ export function Dashboard() {
         <div className="flex items-center gap-2">
           {lastUpdated && (
             <span className="text-xs text-muted-foreground">
-              {t('dashboard.lastUpdated')}: {new Date(lastUpdated).toLocaleTimeString()}
+              {t('dashboard.lastUpdated')}: {new Date(lastUpdated).toLocaleTimeString(i18n.language)}
             </span>
           )}
           <Button
