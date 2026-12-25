@@ -1,15 +1,17 @@
 import { useTranslation } from 'react-i18next'
-import { Sun, Moon, Languages, Play, Pause } from 'lucide-react'
+import { Sun, Moon, Languages, Play, Pause, Loader2 } from 'lucide-react'
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
 import logoIcon from '@/assets/icons/icons.png'
 import { useEffect, useState } from 'react'
 import { useSettingsStore } from '@/stores/settingsStore'
+import { useToast } from '@/hooks/use-toast'
 
 export function Header() {
   const { t } = useTranslation()
   const { toggleTheme, isDark } = useTheme()
   const { language, setLanguage } = useSettingsStore()
+  const { toast } = useToast()
   const [proxyEnabled, setProxyEnabled] = useState(false)
   const [proxyLoading, setProxyLoading] = useState(false)
   const [port, setPort] = useState(8080)
@@ -52,12 +54,34 @@ export function Header() {
     setProxyLoading(true)
     try {
       if (proxyEnabled) {
-        await window.electronAPI.proxy.stop()
-        setProxyEnabled(false)
+        const stopped = await window.electronAPI.proxy.stop()
+        if (stopped) {
+          setProxyEnabled(false)
+        } else {
+          toast({
+            title: t('common.error'),
+            description: t('dashboard.proxyStopFailed'),
+            variant: 'destructive',
+          })
+        }
       } else {
-        await window.electronAPI.proxy.start()
-        setProxyEnabled(true)
+        const started = await window.electronAPI.proxy.start()
+        if (started) {
+          setProxyEnabled(true)
+        } else {
+          toast({
+            title: t('common.error'),
+            description: t('dashboard.proxyStartFailed'),
+            variant: 'destructive',
+          })
+        }
       }
+    } catch (error) {
+      toast({
+        title: t('common.error'),
+        description: error instanceof Error ? error.message : (proxyEnabled ? t('dashboard.proxyStopFailed') : t('dashboard.proxyStartFailed')),
+        variant: 'destructive',
+      })
     } finally {
       setProxyLoading(false)
     }
@@ -148,7 +172,7 @@ export function Header() {
               title={proxyEnabled ? t('proxyStatus.stop') : t('proxyStatus.start')}
             >
               {proxyLoading ? (
-                <span className="text-[10px]">...</span>
+                <Loader2 className="h-3 w-3 animate-spin" />
               ) : proxyEnabled ? (
                 <Pause className="h-3 w-3" />
               ) : (

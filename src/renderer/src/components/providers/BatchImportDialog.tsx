@@ -33,12 +33,14 @@ export function BatchImportDialog({
   const [skipDuplicates, setSkipDuplicates] = useState(true)
   const [isImporting, setIsImporting] = useState(false)
   const [resultMsg, setResultMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+  const [failedLines, setFailedLines] = useState<Array<{ line: number; reason: string }>>([])
 
   const handleClose = (nextOpen: boolean) => {
     if (!nextOpen) {
       setRawInput('')
       setNamePrefix('')
       setResultMsg(null)
+      setFailedLines([])
     }
     onOpenChange(nextOpen)
   }
@@ -52,6 +54,7 @@ export function BatchImportDialog({
 
     setIsImporting(true)
     setResultMsg(null)
+    setFailedLines([])
 
     try {
       const res = await window.electronAPI.accounts.batchImport({
@@ -71,8 +74,9 @@ export function BatchImportDialog({
         failed: res.failedLines.length,
       })
 
+      setFailedLines(Array.isArray(res.failedLines) ? res.failedLines : [])
       setResultMsg({
-        type: res.imported.length > 0 ? 'success' : 'error',
+        type: res.imported.length > 0 && res.failedLines.length === 0 ? 'success' : 'error',
         text: summary,
       })
 
@@ -121,6 +125,7 @@ export function BatchImportDialog({
               onChange={(e) => {
                 setRawInput(e.target.value)
                 if (resultMsg) setResultMsg(null)
+                if (failedLines.length > 0) setFailedLines([])
               }}
             />
           </div>
@@ -149,6 +154,24 @@ export function BatchImportDialog({
                 <AlertCircle className="h-4 w-4 flex-shrink-0" />
               )}
               <span>{resultMsg.text}</span>
+            </div>
+          )}
+
+          {failedLines.length > 0 && (
+            <div className="rounded-md border border-destructive/30 bg-destructive/5 p-2.5 space-y-1.5">
+              <p className="text-xs font-medium text-destructive">
+                {t('providers.batchFailedDetails')} ({failedLines.length})
+              </p>
+              <div className="max-h-32 overflow-y-auto space-y-1 text-xs font-mono text-destructive/90">
+                {failedLines.map((item, index) => (
+                  <div key={`${item.line}-${index}`} className="flex items-start gap-2">
+                    <span className="font-semibold shrink-0">
+                      {t('providers.batchLineNumber', { line: item.line })}:
+                    </span>
+                    <span className="break-all">{item.reason}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

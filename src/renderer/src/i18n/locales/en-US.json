@@ -259,7 +259,10 @@
     "clearInvalidConfirm": "Delete all {{count}} expired or errored accounts under this provider?",
     "clearInvalidSuccess": "Cleared {{count}} invalid accounts",
     "modelCooldownBadge": "Cooldown {{model}} ({{seconds}}s)",
-    "clearCooldownTitle": "Click to clear cooldown immediately"
+    "clearCooldownTitle": "Click to clear cooldown immediately",
+    "clickToAddAccount": "Click below to add your first account or batch import",
+    "batchFailedDetails": "Failed Lines",
+    "batchLineNumber": "Line {{line}}"
   },
   "loginGuide": {
     "getToken": "Get {{provider}} Credentials",
@@ -546,7 +549,11 @@
     "proxyRotationStrategy": "Rotation Strategy",
     "proxyStrategyRoundRobin": "Round Robin",
     "proxyStrategyRandom": "Random",
-    "proxyCooldownSeconds": "Proxy Failure Cooldown (seconds)"
+    "proxyCooldownSeconds": "Proxy Failure Cooldown (seconds)",
+    "requestStatistics": "Request Statistics",
+    "wildcardExamplePrefix": "Matches prefix, e.g. gpt-4, gpt-4o",
+    "wildcardExampleSuffix": "Matches suffix, e.g. gpt-3.5-turbo, gpt-4-turbo",
+    "wildcardExampleMiddle": "Matches middle wildcard, e.g. claude-3-5-sonnet-latest"
   },
   "apiKeys": {
     "title": "API Key Management",
@@ -815,7 +822,10 @@
       "apiDocumentation": "API Documentation",
       "apiEndpoint": "API Endpoint",
       "exampleUsage": "Example Usage",
-      "warning": "Keep your secret key secure. Do not share it with unauthorized parties."
+      "warning": "Keep your secret key secure. Do not share it with unauthorized parties.",
+      "updateSuccess": "Management API settings updated",
+      "updateError": "Failed to update Management API settings",
+      "copyError": "Failed to copy secret key"
     },
     "checkin": {
       "tab": "Auto Check-in",
@@ -1133,7 +1143,9 @@
       "not_run": "Not run",
       "running": "Running",
       "pass": "Passed",
-      "failed": "Failed"
+      "failed": "Failed",
+      "passedDesc": "Tool-calling smoke test passed",
+      "failedDesc": "Tool-calling smoke test failed"
     },
     "advanced": {
       "title": "Advanced diagnostics",
