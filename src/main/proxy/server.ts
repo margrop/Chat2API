@@ -54,9 +54,44 @@ export class ProxyServer {
   /**
    * Setup middleware
    */
+  private resolveAllowedOrigin(ctx: Context): string | null {
+    const origin = ctx.get('Origin').trim()
+    const isManagement = ctx.path.startsWith('/v0/management')
+    const configured = (process.env.QUOTA2API_CORS_ORIGINS || '')
+      .split(',')
+      .map((v) => v.trim())
+      .filter(Boolean)
+
+    if (isManagement) {
+      if (!origin) return null
+      if (configured.includes(origin)) return origin
+      try {
+        const parsed = new URL(origin)
+        const host = parsed.hostname.toLowerCase()
+        if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+          return origin
+        }
+      } catch {
+        // invalid origin
+      }
+      return null
+    }
+
+    if (configured.length > 0) {
+      return origin && configured.includes(origin) ? origin : null
+    }
+    return '*'
+  }
+
   private setupMiddleware(): void {
     this.app.use(async (ctx, next) => {
-      ctx.set('Access-Control-Allow-Origin', '*')
+      const allowedOrigin = this.resolveAllowedOrigin(ctx)
+      if (allowedOrigin) {
+        ctx.set('Access-Control-Allow-Origin', allowedOrigin)
+        if (allowedOrigin !== '*') {
+          ctx.set('Vary', 'Origin')
+        }
+      }
       ctx.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
       ctx.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-API-Key, X-Management-Secret, X-Web-Search, X-Reasoning-Effort, X-Deep-Research')
       ctx.set('Access-Control-Max-Age', '86400')
@@ -70,9 +105,9 @@ export class ProxyServer {
     })
 
     this.app.use(bodyParser({
-      jsonLimit: '50mb',
-      formLimit: '50mb',
-      textLimit: '50mb',
+      jsonLimit: '10mb',
+      formLimit: '10mb',
+      textLimit: '10mb',
     }))
 
     // In Web-hosted mode, block /v1/* proxy endpoints when proxy is paused/stopped
@@ -112,7 +147,7 @@ export class ProxyServer {
         const authHeader = ctx.get('Authorization') || ''
         const providedKey = authHeader.startsWith('Bearer ')
           ? authHeader.slice(7).trim()
-          : ((ctx.query.api_key as string) || ctx.get('X-API-Key') || '').trim()
+          : (ctx.get('X-API-Key') || '').trim()
 
         if (!providedKey) {
           ctx.status = 401

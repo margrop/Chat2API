@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react'
-import { Lock, LogIn } from 'lucide-react'
+import React, { useCallback, useEffect, useState } from 'react'
+import { AlertCircle, Lock, LogIn, RefreshCw } from 'lucide-react'
 
 interface WebAuthGateProps {
   children: React.ReactNode
@@ -10,43 +10,45 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
   const [checking, setChecking] = useState(isWeb)
   const [authRequired, setAuthRequired] = useState(false)
   const [authenticated, setAuthenticated] = useState(!isWeb)
+  const [statusError, setStatusError] = useState<string | null>(null)
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
+  const checkStatus = useCallback(async () => {
+    setChecking(true)
+    setStatusError(null)
+    try {
+      const res = await fetch('/api/web/auth/status', { credentials: 'same-origin' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = (await res.json()) as { authRequired?: boolean; authenticated?: boolean }
+      setAuthRequired(Boolean(data.authRequired))
+      setAuthenticated(Boolean(data.authenticated || !data.authRequired))
+    } catch {
+      // Fail closed on network/server error instead of bypassing authentication
+      setAuthenticated(false)
+      setStatusError('Unable to verify authentication status. Please check your connection and retry.')
+    } finally {
+      setChecking(false)
+    }
+  }, [])
+
   useEffect(() => {
     if (!isWeb) return
-
-    let active = true
-    const checkStatus = async () => {
-      try {
-        const res = await fetch('/api/web/auth/status', { credentials: 'same-origin' })
-        if (!res.ok) throw new Error('Failed to check auth status')
-        const data = (await res.json()) as { authRequired?: boolean; authenticated?: boolean }
-        if (!active) return
-        setAuthRequired(Boolean(data.authRequired))
-        setAuthenticated(Boolean(data.authenticated || !data.authRequired))
-      } catch {
-        if (!active) return
-        setAuthenticated(true)
-      } finally {
-        if (active) setChecking(false)
-      }
-    }
 
     void checkStatus()
 
     const handleAuthRequired = () => {
       setAuthRequired(true)
       setAuthenticated(false)
+      setStatusError(null)
     }
     window.addEventListener('quota2api:web-auth-required', handleAuthRequired)
 
     return () => {
-      active = false
       window.removeEventListener('quota2api:web-auth-required', handleAuthRequired)
     }
-  }, [isWeb])
+  }, [isWeb, checkStatus])
 
   if (!isWeb || authenticated) {
     return <>{children}</>
@@ -56,6 +58,30 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
         <div className="text-sm text-muted-foreground">Loading Quota2API...</div>
+      </div>
+    )
+  }
+
+  if (statusError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background text-foreground p-4">
+        <div className="w-full max-w-sm rounded-xl border bg-card text-card-foreground shadow-sm p-6 space-y-5 text-center">
+          <div className="flex flex-col items-center space-y-2">
+            <div className="h-11 w-11 rounded-full bg-destructive/10 text-destructive flex items-center justify-center">
+              <AlertCircle className="h-5 w-5" />
+            </div>
+            <h1 className="text-xl font-semibold">Connection Error</h1>
+            <p className="text-sm text-muted-foreground">{statusError}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void checkStatus()}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            <RefreshCw className="h-4 w-4" />
+            Retry
+          </button>
+        </div>
       </div>
     )
   }

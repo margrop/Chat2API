@@ -13,7 +13,7 @@ services:
       QUOTA2API_PORT: "8080"
       QUOTA2API_DATA_DIR: "/data"
       QUOTA2API_PROXY_AUTO_START: "true"
-      # Recommended when exposing the Web UI outside localhost:
+      # Strongly recommended when exposing Web UI (auto-generated to /data/.web-password with 0600 if omitted on 0.0.0.0):
       QUOTA2API_WEB_PASSWORD: "${QUOTA2API_WEB_PASSWORD:-}"
       # Optional: encrypt /data/data.json at rest using AES-256-GCM:
       QUOTA2API_ENCRYPTION_KEY: "${QUOTA2API_ENCRYPTION_KEY:-}"

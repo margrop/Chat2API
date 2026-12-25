@@ -268,9 +268,10 @@ describe('Standalone Web / Docker Server E2E', () => {
       }),
     })
     assert.equal(goodCb.status, 200)
-    const goodCbJson = (await goodCb.json()) as { ok: boolean; credentials: Record<string, string> }
+    const goodCbJson = (await goodCb.json()) as { ok: boolean; credentials?: Record<string, string>; detectedFields?: string[] }
     assert.equal(goodCbJson.ok, true)
-    assert.equal(goodCbJson.credentials.token, 'ds_cb_synced_999')
+    assert.equal(goodCbJson.credentials, undefined, 'OAuth callback JSON response must not echo raw credentials')
+    assert.ok(Array.isArray(goodCbJson.detectedFields) && goodCbJson.detectedFields.includes('token'))
 
     await Promise.race([ssePromise, new Promise((r) => setTimeout(r, 500))])
     sseAbort.abort()

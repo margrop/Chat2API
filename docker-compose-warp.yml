@@ -39,7 +39,7 @@ services:
       # Route outbound upstream requests through the Cloudflare WARP SOCKS5 proxy
       # (comma-separated URLs are supported for multi-proxy pool rotation)
       QUOTA2API_PROXY_URLS: "${QUOTA2API_PROXY_URLS:-socks5://warp:1080}"
-      # Recommended when exposing the Web UI outside localhost:
+      # Strongly recommended when exposing Web UI (auto-generated to /data/.web-password with 0600 if omitted on 0.0.0.0):
       QUOTA2API_WEB_PASSWORD: "${QUOTA2API_WEB_PASSWORD:-}"
       # Optional: encrypt /data/data.json at rest using AES-256-GCM:
       QUOTA2API_ENCRYPTION_KEY: "${QUOTA2API_ENCRYPTION_KEY:-}"

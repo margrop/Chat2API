@@ -28,6 +28,8 @@ import { createWebRpcTransport, type WebRpcServerTransport } from '../main/ipc/b
 import { registerCoreHandlers } from '../main/ipc/handlers'
 import { proxyServer } from '../main/proxy/server'
 import { storeManager } from '../main/store/store'
+import { AccountManager } from '../main/store/accounts'
+import { SlidingWindowRateLimiter } from '../main/utils/rateLimiter'
 import { checkinManager } from '../main/checkin'
 import { accountHealthManager } from '../main/health/AccountHealthManager'
 import { IpcChannels } from '../shared/ipcChannels'
@@ -73,7 +75,11 @@ function parseCookies(header: string | undefined): Record<string, string> {
     const key = pair.slice(0, idx).trim()
     const val = pair.slice(idx + 1).trim()
     if (key) {
-      result[key] = decodeURIComponent(val)
+      try {
+        result[key] = decodeURIComponent(val)
+      } catch {
+        result[key] = val
+      }
     }
   }
   return result
@@ -171,7 +177,12 @@ function isWebApiPath(pathname: string): boolean {
 
 function serveStaticFile(staticDir: string, pathname: string, res: ServerResponse): boolean {
   const resolvedRoot = path.resolve(staticDir)
-  const cleanPath = decodeURIComponent(pathname.split('?')[0])
+  let cleanPath: string
+  try {
+    cleanPath = decodeURIComponent(pathname.split('?')[0])
+  } catch {
+    return false
+  }
   const relPath = cleanPath === '/' ? 'index.html' : cleanPath.replace(/^\/+/, '')
   let targetPath = path.resolve(resolvedRoot, relPath)
 
@@ -224,15 +235,97 @@ function resolveRequestOrigin(req: IncomingMessage, fallbackPort: number): strin
   return `${proto}://${host}`
 }
 
-function buildCorsHeaders(req: IncomingMessage): Record<string, string> {
-  const origin = typeof req.headers.origin === 'string' && req.headers.origin ? req.headers.origin : '*'
-  return {
-    'Access-Control-Allow-Origin': origin,
+export function isLoopbackHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, '')
+  return normalized === '127.0.0.1' || normalized === 'localhost' || normalized === '::1'
+}
+
+function isSecureRequest(req: IncomingMessage): boolean {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase()
+  if (forwardedProto === 'https') return true
+  return Boolean((req.socket as { encrypted?: boolean } | undefined)?.encrypted)
+}
+
+function getClientIp(req: IncomingMessage): string {
+  return req.socket?.remoteAddress || 'unknown'
+}
+
+function isAllowedCallbackOrigin(origin: string, req: IncomingMessage, port: number): boolean {
+  if (!origin) return false
+  if (
+    origin.startsWith('chrome-extension://') ||
+    origin.startsWith('moz-extension://') ||
+    origin.startsWith('safari-web-extension://')
+  ) {
+    return true
+  }
+  const sameOrigin = resolveRequestOrigin(req, port)
+  if (origin === sameOrigin) return true
+
+  const configured = (process.env.QUOTA2API_CORS_ORIGINS || '')
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean)
+  return configured.includes(origin)
+}
+
+function buildCorsHeaders(req: IncomingMessage, port: number): Record<string, string> {
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : ''
+  const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Quota2API-Token',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   }
+  if (origin && isAllowedCallbackOrigin(origin, req, port)) {
+    headers['Access-Control-Allow-Origin'] = origin
+  }
+  return headers
+}
+
+function resolveOrGenerateWebPassword(host: string, explicitPassword?: string): {
+  password: string
+  generated: boolean
+  passwordFilePath?: string
+} {
+  const provided = (explicitPassword ?? process.env.QUOTA2API_WEB_PASSWORD ?? '').trim()
+  if (provided) {
+    return { password: provided, generated: false }
+  }
+  if (isLoopbackHost(host)) {
+    return { password: '', generated: false }
+  }
+
+  const dataDir =
+    process.env.QUOTA2API_DATA_DIR?.trim() ||
+    path.join(process.env.HOME || process.env.USERPROFILE || process.cwd(), '.quota2api')
+  const passwordFilePath = path.join(dataDir, '.web-password')
+
+  try {
+    if (fs.existsSync(passwordFilePath)) {
+      const existing = fs.readFileSync(passwordFilePath, 'utf8').trim()
+      if (existing) {
+        return { password: existing, generated: false, passwordFilePath }
+      }
+    }
+  } catch {
+    // fall through to generate a new password
+  }
+
+  const generated = crypto.randomBytes(24).toString('base64url')
+  try {
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(passwordFilePath, `${generated}
+`, { encoding: 'utf8', mode: 0o600 })
+    try {
+      fs.chmodSync(passwordFilePath, 0o600)
+    } catch {
+      // ignore chmod errors on unsupported filesystems
+    }
+  } catch (err) {
+    console.warn('[Quota2API Web] Could not persist auto-generated password file:', err instanceof Error ? err.message : String(err))
+  }
+  return { password: generated, generated: true, passwordFilePath }
 }
 
 function resolveExtensionZipPath(): string | null {
@@ -254,9 +347,16 @@ function resolveExtensionZipPath(): string | null {
 export async function startWebServer(options: WebServerOptions = {}): Promise<RunningWebServer> {
   const envPort = Number(process.env.QUOTA2API_PORT || process.env.PORT || 8080)
   const port = options.port ?? (Number.isFinite(envPort) && envPort >= 0 ? envPort : 8080)
-  const host = options.host || process.env.QUOTA2API_HOST || process.env.HOST || '0.0.0.0'
+  const host = options.host || process.env.QUOTA2API_HOST || process.env.HOST || '127.0.0.1'
   const staticDir = resolveStaticDir(options.staticDir)
-  const webPassword = (options.webPassword ?? process.env.QUOTA2API_WEB_PASSWORD ?? '').trim()
+  const resolvedAuth = resolveOrGenerateWebPassword(host, options.webPassword)
+  const webPassword = resolvedAuth.password
+  if (resolvedAuth.generated) {
+    console.warn(
+      `[Quota2API Web] Listening on non-loopback address (${host}) without QUOTA2API_WEB_PASSWORD. ` +
+      `Auto-generated one-time initial password (saved to ${resolvedAuth.passwordFilePath || '.web-password'} with mode 0600): ${webPassword}`
+    )
+  }
   const autoStartProxy =
     options.autoStartProxy ??
     (process.env.QUOTA2API_PROXY_AUTO_START !== 'false' && process.env.QUOTA2API_PROXY_AUTO_START !== '0')
@@ -321,8 +421,28 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
     heartbeatTimer.unref()
   }
 
+  const loginRateLimiter = new SlidingWindowRateLimiter({ maxAttempts: 10, windowMs: 15 * 60 * 1000 })
+
+  const hasExplicitPasswordToken = (req: IncomingMessage): boolean => {
+    if (!webPassword) return false
+    const authHeader = req.headers.authorization || ''
+    if (authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice(7).trim()
+      if (timingSafeEquals(token, webPassword)) {
+        return true
+      }
+    }
+    const customToken = typeof req.headers['x-quota2api-token'] === 'string'
+      ? req.headers['x-quota2api-token'].trim()
+      : ''
+    if (customToken && timingSafeEquals(customToken, webPassword)) {
+      return true
+    }
+    return false
+  }
+
   const isRequestAuthenticated = (req: IncomingMessage): boolean => {
-    if (!webPassword) return true
+    if (!webPassword) return isLoopbackHost(host)
 
     const authHeader = req.headers.authorization || ''
     if (authHeader.startsWith('Bearer ')) {
@@ -366,7 +486,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
       // Browser Extension / External OAuth Callback endpoint (CORS-enabled, supports one-time session token or Web password)
       if (pathname === '/api/web/oauth/callback') {
-        const corsHeaders = buildCorsHeaders(req)
+        const corsHeaders = buildCorsHeaders(req, port)
         if (req.method === 'OPTIONS') {
           res.writeHead(204, corsHeaders)
           res.end()
@@ -399,7 +519,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
             timingSafeEquals(providedToken, activeSession.callbackToken)
           )
 
-          if (!hasValidSessionToken && !isRequestAuthenticated(req)) {
+          if (!hasValidSessionToken && !hasExplicitPasswordToken(req)) {
             sendJson(res, 401, { ok: false, error: 'Invalid or expired callback token' }, corsHeaders)
             return
           }
@@ -477,21 +597,13 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
               validation?.accountInfo?.email ||
               `${rawProviderType}-${new Date().toISOString().slice(11, 19).replace(/:/g, '')}`
 
-            const nowTs = Date.now()
-            const newAccountId = `acc_${nowTs}_${crypto.randomBytes(4).toString('hex')}`
-            storeManager.addAccount({
-              id: newAccountId,
+            const createdAccount = AccountManager.create({
               providerId,
               name: accountName,
               email: validation?.accountInfo?.email,
               credentials: extracted.credentials,
-              status: 'active',
-              createdAt: nowTs,
-              updatedAt: nowTs,
-              requestCount: 0,
-              todayUsed: 0,
             })
-            savedAccountId = newAccountId
+            savedAccountId = createdAccount.id
           }
 
           if (activeSession) {
@@ -515,7 +627,6 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
               providerId,
               providerType: rawProviderType,
               sessionId: activeSession?.sessionId || sessionId || undefined,
-              credentials: extracted.credentials,
               detectedFields: extracted.detectedFields,
               validation,
               savedAccountId,
@@ -535,6 +646,17 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
       if (req.method === 'POST' && pathname === '/api/web/auth/login') {
         try {
+          const clientIp = getClientIp(req)
+          const limitCheck = loginRateLimiter.check(clientIp)
+          if (!limitCheck.allowed) {
+            sendJson(
+              res,
+              429,
+              { ok: false, error: 'Too many login attempts. Please try again later.' },
+              { 'Retry-After': String(limitCheck.retryAfterSeconds) }
+            )
+            return
+          }
           const body = await readJsonBody(req, 16 * 1024)
           const provided = typeof body?.password === 'string' ? body.password : ''
           if (!webPassword) {
@@ -542,12 +664,24 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
             return
           }
           if (!provided || !timingSafeEquals(provided, webPassword)) {
+            const afterFail = loginRateLimiter.recordFailure(clientIp)
+            if (!afterFail.allowed) {
+              sendJson(
+                res,
+                429,
+                { ok: false, error: 'Too many login attempts. Please try again later.' },
+                { 'Retry-After': String(afterFail.retryAfterSeconds) }
+              )
+              return
+            }
             sendJson(res, 401, { ok: false, error: 'Invalid password' })
             return
           }
+          loginRateLimiter.reset(clientIp)
           const expiresAt = Date.now() + SESSION_TTL_MS
           const token = createSessionToken(sessionSigningSecret, expiresAt)
-          const cookie = `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
+          const secureFlag = isSecureRequest(req) ? '; Secure' : ''
+          const cookie = `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
           sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookie })
         } catch (error) {
           sendJson(res, 400, {
@@ -559,7 +693,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       }
 
       if (req.method === 'POST' && pathname === '/api/web/auth/logout') {
-        const clearCookie = `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+        const secureFlag = isSecureRequest(req) ? '; Secure' : ''
+        const clearCookie = `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=0`
         sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie })
         return
       }
@@ -759,7 +894,13 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
 export async function runCli(): Promise<void> {
   process.on('uncaughtException', (error) => {
-    console.error('[WebServer] Uncaught Exception:', error)
+    console.error('[WebServer] Fatal Uncaught Exception:', error)
+    try {
+      storeManager.flushPendingWrites()
+    } catch {
+      // ignore flush error during crash
+    }
+    process.exit(1)
   })
   process.on('unhandledRejection', (reason) => {
     console.error('[WebServer] Unhandled Rejection:', reason)
