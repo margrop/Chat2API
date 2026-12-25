@@ -100,7 +100,7 @@ export async function executeWithAccountFailover(
 
     const canFailover =
       attempt < MAX_ACCOUNT_FAILOVER_ATTEMPTS - 1 &&
-      (authFailed || rateLimited || !result.status || result.status === 429 || result.status >= 500)
+      (authFailed || rateLimited || !result.status || result.status === 403 || result.status === 429 || result.status >= 500)
 
     if (!canFailover) {
       break

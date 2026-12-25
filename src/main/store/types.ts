@@ -808,18 +808,21 @@ export function isDefaultModelMapping(requestModel: string): boolean {
 }
 
 export function normalizeModelMappingsWithDefaults(
-  mappings?: Record<string, ModelMapping>
+  mappings?: Record<string, ModelMapping>,
+  seeded: boolean = false
 ): Record<string, ModelMapping> {
   const legacyModelNames = new Set(DEEPSEEK_LEGACY_MODEL_MAPPING_NAMES)
-  const customMappings = Object.fromEntries(
-    Object.entries(mappings || {}).filter(([requestModel]) =>
-      !isDefaultModelMapping(requestModel) && !legacyModelNames.has(requestModel)
-    ),
+  const filteredMappings = Object.fromEntries(
+    Object.entries(mappings || {}).filter(([requestModel]) => !legacyModelNames.has(requestModel)),
   )
+
+  if (seeded) {
+    return filteredMappings
+  }
 
   return {
     ...createDefaultModelMappings(),
-    ...customMappings,
+    ...filteredMappings,
   }
 }
 

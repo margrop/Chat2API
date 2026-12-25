@@ -184,17 +184,38 @@ export function extractErrorStatus(error: unknown): number | undefined {
   return undefined
 }
 
-export function isAuthFailure(status?: number, error?: unknown): boolean {
-  if (status === 401 || status === 403) {
-    return true
-  }
+const CONFIRMED_403_AUTH_PATTERNS = [
+  ...AUTH_ERROR_PATTERNS,
+  /invalid.*(?:api[_\s-]?key|credential|cookie|session)/i,
+  /(?:session|cookie|login).*expired/i,
+  /login\s*required/i,
+  /authentication\s*(?:failed|required|error)/i,
+  /account.*(?:suspended|banned|disabled|locked)/i,
+]
 
+export function isAuthFailure(status?: number, error?: unknown): boolean {
   if (error && typeof error === 'object' && (error as HttpStatusError).isAuthError === true) {
     return true
   }
 
+  if (status === 401) {
+    return true
+  }
+
+  const message = extractErrorMessage(error)
+  if (status === 403) {
+    return CONFIRMED_403_AUTH_PATTERNS.some((pattern) => pattern.test(message))
+  }
+
   const inferredStatus = extractErrorStatus(error)
-  return inferredStatus === 401 || inferredStatus === 403
+  if (inferredStatus === 401) {
+    return true
+  }
+  if (inferredStatus === 403) {
+    return CONFIRMED_403_AUTH_PATTERNS.some((pattern) => pattern.test(message))
+  }
+
+  return false
 }
 
 export function isRetryableFailure(status?: number, error?: unknown): boolean {

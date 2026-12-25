@@ -86,9 +86,7 @@ function renderPrompt(
   config: ToolCallingConfig,
 ): string {
   const prompt = getToolProtocol(protocol).renderPrompt(tools)
-  const customPromptTemplate = config.diagnosticsEnabled
-    ? config.advanced.customPromptTemplate
-    : undefined
+  const customPromptTemplate = config.advanced.customPromptTemplate
   if (!customPromptTemplate) return prompt
 
   return customPromptTemplate

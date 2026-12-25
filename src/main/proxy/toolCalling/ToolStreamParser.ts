@@ -1,6 +1,8 @@
 import type { ToolCallingPlan } from './types.ts'
 import { getToolProtocol } from './protocols/index.ts'
 
+const MAX_TOOL_BUFFER_CHARS = 128 * 1024
+
 export class ToolStreamParser {
   private readonly plan: ToolCallingPlan
   private buffer = ''
@@ -17,49 +19,73 @@ export class ToolStreamParser {
 
     this.buffer += content
     const chunks: any[] = []
+    let rolePending = includeRole
 
-    if (!this.isBufferingToolCall) {
-      const markerStart = findMarkerStart(this.buffer, this.plan)
-      if (markerStart.matched) {
-        if (markerStart.index > 0) {
-          chunks.push(createContentChunk(baseChunk, this.buffer.slice(0, markerStart.index), includeRole))
-        }
-        this.buffer = this.buffer.slice(markerStart.index)
-        this.isBufferingToolCall = true
-      } else if (markerStart.partial) {
-        if (markerStart.index > 0) {
-          chunks.push(createContentChunk(baseChunk, this.buffer.slice(0, markerStart.index), includeRole))
+    while (this.buffer.length > 0) {
+      if (!this.isBufferingToolCall) {
+        const markerStart = findMarkerStart(this.buffer, this.plan)
+        if (markerStart.matched) {
+          if (markerStart.index > 0) {
+            chunks.push(createContentChunk(baseChunk, this.buffer.slice(0, markerStart.index), rolePending))
+            rolePending = false
+          }
           this.buffer = this.buffer.slice(markerStart.index)
+          this.isBufferingToolCall = true
+        } else if (markerStart.partial) {
+          if (markerStart.index > 0) {
+            chunks.push(createContentChunk(baseChunk, this.buffer.slice(0, markerStart.index), rolePending))
+            rolePending = false
+            this.buffer = this.buffer.slice(markerStart.index)
+          }
+          this.isBufferingToolCall = true
+          return chunks
+        } else {
+          chunks.push(createContentChunk(baseChunk, this.buffer, rolePending))
+          this.buffer = ''
+          return chunks
         }
-        this.isBufferingToolCall = true
-        return chunks
-      } else {
-        chunks.push(createContentChunk(baseChunk, this.buffer, includeRole))
+      }
+
+      if (this.buffer.length > MAX_TOOL_BUFFER_CHARS) {
+        chunks.push(createContentChunk(baseChunk, this.buffer, rolePending))
         this.buffer = ''
+        this.isBufferingToolCall = false
         return chunks
       }
-    }
 
-    const parsed = parseBufferedToolCall(this.buffer, this.plan)
-    if (parsed.toolCalls.length > 0) {
-      for (const toolCall of parsed.toolCalls) {
-        const indexedToolCall = {
-          ...toolCall,
-          index: this.nextToolCallIndex,
-          id: toolCall.id || `call_${this.nextToolCallIndex}`,
+      const parsed = parseBufferedToolCall(this.buffer, this.plan)
+      if (parsed.toolCalls.length > 0) {
+        for (const toolCall of parsed.toolCalls) {
+          const indexedToolCall = {
+            ...toolCall,
+            index: this.nextToolCallIndex,
+            id: toolCall.id || `call_${this.nextToolCallIndex}`,
+          }
+          this.nextToolCallIndex += 1
+          chunks.push(createToolCallChunk(baseChunk, indexedToolCall, rolePending && !this.emittedToolCall))
+          rolePending = false
         }
-        this.nextToolCallIndex += 1
-        chunks.push(createToolCallChunk(baseChunk, indexedToolCall, includeRole && !this.emittedToolCall))
+        const trailing = extractTrailingAfterMatches(this.buffer, parsed.rawMatches)
+        this.emittedToolCall = true
+        this.isBufferingToolCall = false
+        this.buffer = trailing
+        if (!trailing) {
+          return chunks
+        }
+        continue
       }
-      this.emittedToolCall = true
-      this.isBufferingToolCall = false
-      this.buffer = ''
-      return chunks
-    }
 
-    if (parsed.invalidToolNames.length > 0 || parsed.rawMatches.length > 0) {
-      this.isBufferingToolCall = false
-      this.buffer = ''
+      if (parsed.invalidToolNames.length > 0 || parsed.rawMatches.length > 0) {
+        const trailing = extractTrailingAfterMatches(this.buffer, parsed.rawMatches)
+        this.isBufferingToolCall = false
+        this.buffer = trailing
+        if (!trailing) {
+          return chunks
+        }
+        continue
+      }
+
+      return chunks
     }
 
     return chunks
@@ -106,43 +132,35 @@ function parseBufferedToolCall(buffer: string, plan: ToolCallingPlan) {
   return selected.parse(buffer, { tools: plan.tools, protocol: plan.protocol })
 }
 
+function extractTrailingAfterMatches(buffer: string, rawMatches: string[]): string {
+  if (!rawMatches || rawMatches.length === 0) return ''
+  let endIndex = 0
+  for (const match of rawMatches) {
+    if (!match) continue
+    const idx = buffer.indexOf(match, endIndex)
+    if (idx !== -1) {
+      endIndex = idx + match.length
+    }
+  }
+  return endIndex > 0 && endIndex < buffer.length ? buffer.slice(endIndex) : ''
+}
+
+function maskFencedCodeBlocks(content: string): string {
+  if (!content.includes('```')) return content
+  return content.replace(/```[\s\S]*?```/g, (match) => ' '.repeat(match.length))
+}
+
 function findMarkerStart(buffer: string, plan: ToolCallingPlan): { matched: boolean; partial: boolean; index: number } {
   const protocol = getToolProtocol(plan.protocol)
-  const ranges = fencedRanges(buffer)
-  let partialIndex = -1
-
-  for (let index = 0; index < buffer.length; index += 1) {
-    if (isInsideRange(index, ranges)) continue
-
-    const suffix = buffer.slice(index)
-    const detection = protocol.detectStart(suffix)
-    if (detection.matched && detection.markerStart === 0) {
-      return { matched: true, partial: false, index }
-    }
-    if (detection.partial && detection.markerStart === 0 && partialIndex === -1) {
-      partialIndex = index
-    }
+  const masked = maskFencedCodeBlocks(buffer)
+  const detection = protocol.detectStart(masked)
+  if (detection.matched && typeof detection.markerStart === 'number') {
+    return { matched: true, partial: false, index: detection.markerStart }
   }
-
-  return partialIndex === -1
-    ? { matched: false, partial: false, index: -1 }
-    : { matched: false, partial: true, index: partialIndex }
-}
-
-function fencedRanges(content: string): Array<{ start: number; end: number }> {
-  const ranges: Array<{ start: number; end: number }> = []
-  const pattern = /```[\s\S]*?```/g
-  let match: RegExpExecArray | null
-
-  while ((match = pattern.exec(content)) !== null) {
-    ranges.push({ start: match.index, end: match.index + match[0].length })
+  if (detection.partial && typeof detection.markerStart === 'number') {
+    return { matched: false, partial: true, index: detection.markerStart }
   }
-
-  return ranges
-}
-
-function isInsideRange(index: number, ranges: Array<{ start: number; end: number }>): boolean {
-  return ranges.some((range) => index >= range.start && index < range.end)
+  return { matched: false, partial: false, index: -1 }
 }
 
 function createContentChunk(baseChunk: any, content: string, includeRole: boolean): any {
