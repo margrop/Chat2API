@@ -12,6 +12,7 @@ export default defineConfig({
           'koa',
           'koa-bodyparser',
           'eventsource-parser',
+          'form-data',
           'mime-types',
           'zstd-codec',
           'electron-store',
