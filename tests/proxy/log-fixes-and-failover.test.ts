@@ -131,10 +131,16 @@ test('forwarder preserves error status on failure and extracts stream error bodi
   assert.match(forwarderSource, /await extractResponseErrorMessage\(response\)/)
   assert.doesNotMatch(forwarderSource, /let errorMessage = `HTTP \$\{response\.status\}`/)
 
+  const streamPipelineSource = readFileSync(
+    'src/main/proxy/routes/streamPipeline.ts',
+    'utf8'
+  )
   assert.match(chatRouteSource, /executeWithAccountFailover\(/)
-  assert.match(chatRouteSource, /ctx\.res\.once\('close'/)
+  assert.match(chatRouteSource, /attachSSEStreamPipeline\(/)
   assert.match(completionsRouteSource, /executeWithAccountFailover\(/)
-  assert.match(completionsRouteSource, /if \(result\.skipTransform\)/)
+  assert.match(completionsRouteSource, /attachSSEStreamPipeline\(/)
+  assert.match(streamPipelineSource, /ctx\.res\.once\('close'/)
+  assert.match(streamPipelineSource, /skipTransform/)
   assert.match(failoverSource, /MAX_ACCOUNT_FAILOVER_ATTEMPTS/)
   assert.match(failoverSource, /if \(attempt === 0\) \{\s*proxyStatusManager\.recordRequestStart\(/)
   assert.match(failoverSource, /status:\s*'expired'/)

@@ -705,9 +705,38 @@ export class MiniMaxAdapter {
       yy: yy,
     }
 
-    const stream = session.request(headers)
+    const closeSession = (forceDestroy = false) => {
+      try {
+        if (forceDestroy) {
+          if (!session.destroyed) session.destroy()
+        } else if (!session.closed && !session.destroyed) {
+          session.close()
+        }
+      } catch {
+        // Ignore errors when closing an already closed HTTP/2 session
+      }
+    }
+
+    let stream: ClientHttp2Stream
+    try {
+      stream = session.request(headers)
+    } catch (err) {
+      closeSession(true)
+      throw err
+    }
+
     stream.setTimeout(120000)
     stream.setEncoding('utf8')
+
+    stream.once('timeout', () => {
+      console.error('[MiniMax] HTTP/2 stream timeout')
+      try {
+        stream.close(http2.constants.NGHTTP2_CANCEL)
+      } catch {
+        stream.destroy(new Error('MiniMax HTTP/2 stream timeout'))
+      }
+      closeSession(true)
+    })
 
     stream.on('response', (respHeaders) => {
       console.log('[MiniMax] HTTP/2 response headers:', JSON.stringify(respHeaders))
@@ -719,10 +748,12 @@ export class MiniMaxAdapter {
 
     stream.on('error', (err) => {
       console.error('[MiniMax] HTTP/2 stream error:', err)
+      closeSession(true)
     })
 
     stream.on('close', () => {
       console.log('[MiniMax] HTTP/2 stream closed')
+      closeSession(false)
     })
 
     stream.end(Buffer.from(dataJson, 'utf8'))
@@ -1101,13 +1132,55 @@ export class MiniMaxAdapter {
     let sentThinkingRole = false
     let lastMsgId = ''
     
+    let pollAborted = false
+    let pollTimer: NodeJS.Timeout | null = null
+    let resolveSleep: (() => void) | null = null
+
+    const isStreamClosed = () => pollAborted || transStream.destroyed || transStream.writableEnded
+
+    transStream.once('close', () => {
+      pollAborted = true
+      if (pollTimer) {
+        clearTimeout(pollTimer)
+        pollTimer = null
+      }
+      if (resolveSleep) {
+        const wake = resolveSleep
+        resolveSleep = null
+        wake()
+      }
+    })
+
+    const sleepOrAbort = () =>
+      new Promise<void>((resolve) => {
+        if (isStreamClosed()) {
+          resolve()
+          return
+        }
+        resolveSleep = resolve
+        pollTimer = setTimeout(() => {
+          pollTimer = null
+          resolveSleep = null
+          resolve()
+        }, pollInterval)
+      })
+
     const poll = async () => {
       try {
         while (pollCount < maxPolls) {
-          await new Promise(resolve => setTimeout(resolve, pollInterval))
+          if (isStreamClosed()) {
+            return
+          }
+          await sleepOrAbort()
+          if (isStreamClosed()) {
+            return
+          }
           pollCount++
           
           const detailResponse = await this.request('POST', '/matrix/api/v1/chat/get_chat_detail', { chat_id: chatId }, deviceInfo)
+          if (isStreamClosed()) {
+            return
+          }
           
           if (detailResponse.status !== 200) {
             console.log('[MiniMax] Poll status:', detailResponse.status)

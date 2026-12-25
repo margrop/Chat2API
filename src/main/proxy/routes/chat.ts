@@ -5,11 +5,10 @@
 
 import Router from '@koa/router'
 import type { Context } from 'koa'
-import { PassThrough } from 'stream'
 import { ChatCompletionRequest, ChatCompletionResponse, ProxyContext } from '../types'
 import { loadBalancer } from '../loadbalancer'
 import { requestForwarder } from '../forwarder'
-import { streamHandler } from '../stream'
+import { attachSSEStreamPipeline } from './streamPipeline'
 import { proxyStatusManager } from '../status'
 import { modelMapper } from '../modelMapper'
 import { storeManager } from '../../store/store'
@@ -19,7 +18,7 @@ import {
   transformChunkToAnthropic
 } from '../utils/toolFormatConverter'
 import { executeWithAccountFailover } from '../utils/accountFailover'
-import { createUsageTrackingStream, ensureResponseUsage } from '../utils/tokenUsage'
+import { ensureResponseUsage } from '../utils/tokenUsage'
 
 const router = new Router({ prefix: '/v1/chat' })
 
@@ -349,131 +348,35 @@ router.post('/completions', async (ctx: Context) => {
     storeManager.recordRequestInStats(true, latency, request.model, provider.id, account.id)
 
     if (request.stream === true && result.stream) {
-      ctx.set('Content-Type', 'text/event-stream')
-      ctx.set('Cache-Control', 'no-cache')
-      ctx.set('Connection', 'keep-alive')
-      ctx.set('X-Accel-Buffering', 'no')
-
-      // Create a wrapper stream to handle errors and collect content
-      const wrapperStream = new PassThrough()
-      const shouldCollectBody = Boolean(config.requestLogConfig?.includeBodies)
-      const maxBodyChars = config.requestLogConfig?.maxBodyChars || 8000
-      let collectedContent = ''
-      let streamCompleted = false
-
-      const appendCollectedContent = (chunk: Buffer) => {
-        if (!shouldCollectBody || collectedContent.length >= maxBodyChars) {
-          return
-        }
-        const remaining = maxBodyChars - collectedContent.length
-        collectedContent += chunk.toString('utf8').slice(0, remaining)
-      }
-
-      const destroyUpstreamStream = () => {
-        try {
-          const streamWithDestroy = result.stream as { destroy?: () => void }
-          streamWithDestroy.destroy?.()
-        } catch {
-          // Ignore destroy errors on already closed stream
-        }
-      }
-
-      ctx.res.once('close', () => {
-        if (!streamCompleted && !ctx.res.writableEnded) {
-          streamCompleted = true
-          destroyUpstreamStream()
-          if (!wrapperStream.destroyed) {
-            wrapperStream.end()
-          }
-        }
-      })
-
-      // Handle stream errors
-      result.stream.once('error', (err: Error) => {
-        if (streamCompleted) return
-        streamCompleted = true
-        console.error('[Chat] Stream error:', err.message)
-
-        // Send error as SSE event
-        const errorEvent = {
-          id: requestId,
-          object: 'chat.completion.chunk',
-          created: Math.floor(Date.now() / 1000),
-          model: actualModel,
-          choices: [{
-            index: 0,
-            delta: {
-              content: `\n\n[Error: ${err.message}]`,
-            },
-            finish_reason: 'stop',
-          }],
-        }
-
-        wrapperStream.write(`data: ${JSON.stringify(errorEvent)}\n\n`)
-        wrapperStream.write('data: [DONE]\n\n')
-        wrapperStream.end()
-
-        storeManager.addLog('error', `Stream error: ${err.message}`, {
-          requestId,
-          providerId: provider.id,
-          accountId: account.id,
-          model: request.model,
-        })
-      })
-
-      const usageTrackingStream = createUsageTrackingStream({
+      attachSSEStreamPipeline({
+        ctx,
+        upstreamStream: result.stream,
         request,
-        model: actualModel,
+        actualModel,
         requestId,
+        skipTransform: result.skipTransform,
+        shouldCollectBody: Boolean(config.requestLogConfig?.includeBodies),
+        maxBodyChars: config.requestLogConfig?.maxBodyChars || 8000,
+        onTransformEnd: () => {
+          storeManager.addLog('debug', `Stream response completed`, { requestId })
+        },
+        onComplete: (collectedContent) => {
+          if (logEntryId && collectedContent) {
+            storeManager.updateRequestLog(logEntryId, {
+              responseBody: collectedContent,
+            })
+          }
+        },
+        onError: (err) => {
+          console.error('[Chat] Stream error:', err.message)
+          storeManager.addLog('error', `Stream error: ${err.message}`, {
+            requestId,
+            providerId: provider.id,
+            accountId: account.id,
+            model: request.model,
+          })
+        },
       })
-
-      // Check if stream is already in correct SSE format (from adapters like Kimi, GLM, DeepSeek)
-      if (result.skipTransform) {
-        // Stream is already formatted, track/normalize token usage, then pipe through wrapper
-        result.stream.pipe(usageTrackingStream)
-        usageTrackingStream.on('data', appendCollectedContent)
-        usageTrackingStream.pipe(wrapperStream, { end: false })
-
-        // When usage-tracked stream ends normally, update log and end wrapper
-        usageTrackingStream.once('end', () => {
-          streamCompleted = true
-          // Update log with collected response
-          if (logEntryId && collectedContent) {
-            storeManager.updateRequestLog(logEntryId, {
-              responseBody: collectedContent,
-            })
-          }
-          wrapperStream.end()
-        })
-      } else {
-        // Need to transform the stream, then track/normalize token usage
-        const transformStream = streamHandler.createTransformStream(
-          actualModel,
-          requestId,
-          () => {
-            storeManager.addLog('debug', `Stream response completed`, { requestId })
-          }
-        )
-
-        result.stream.pipe(transformStream).pipe(usageTrackingStream)
-
-        // Collect from usage-tracked stream output
-        usageTrackingStream.on('data', appendCollectedContent)
-        usageTrackingStream.pipe(wrapperStream, { end: false })
-
-        usageTrackingStream.once('end', () => {
-          streamCompleted = true
-          // Update log with collected response
-          if (logEntryId && collectedContent) {
-            storeManager.updateRequestLog(logEntryId, {
-              responseBody: collectedContent,
-            })
-          }
-          wrapperStream.end()
-        })
-      }
-
-      ctx.body = wrapperStream
     } else {
       ctx.set('Content-Type', 'application/json')
 

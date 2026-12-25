@@ -827,9 +827,19 @@ export class ZaiStreamHandler {
 
       let resolved = false
       let reasoningContent = ''
+      let timeoutTimer: NodeJS.Timeout | null = null
+
+      const clearTimeoutTimer = () => {
+        if (timeoutTimer) {
+          clearTimeout(timeoutTimer)
+          timeoutTimer = null
+        }
+      }
+
       const resolveOnce = (result: any) => {
         if (resolved) return
         resolved = true
+        clearTimeoutTimer()
         if (reasoningContent) {
           result.choices[0].message.reasoning_content = reasoningContent
         }
@@ -839,10 +849,12 @@ export class ZaiStreamHandler {
       const rejectOnce = (err: Error) => {
         if (resolved) return
         resolved = true
+        clearTimeoutTimer()
         reject(err)
       }
 
-      setTimeout(() => {
+      timeoutTimer = setTimeout(() => {
+        timeoutTimer = null
         if (!resolved) {
           console.log('[Z.ai] Non-stream timeout, resolving with current data, content length:', data.choices[0].message.content.length)
           resolveOnce(data)

@@ -916,8 +916,7 @@ export class GLMStreamHandler {
                 created: this.created,
               })}\n\n`
             )
-            transStream.end('data: [DONE]\n\n')
-            this.onEnd?.()
+            safeEnd(false)
           }
         } catch (err) {
           console.error('[GLM] Stream parse error:', err)
@@ -925,55 +924,46 @@ export class GLMStreamHandler {
       },
     })
 
+    let ended = false
+    const safeEnd = (flushPending: boolean) => {
+      if (ended) return
+      ended = true
+      if (!transStream.writableEnded && !transStream.destroyed) {
+        if (flushPending) {
+          const baseChunk = createBaseChunk(this.conversationId, this.model, this.created)
+          const flushChunks = this.toolStreamParser?.flush(baseChunk) ?? []
+          for (const outChunk of flushChunks) {
+            transStream.write(`data: ${JSON.stringify(outChunk)}\n\n`)
+          }
+          const finishReason = this.toolStreamParser?.hasEmittedToolCall() ? 'tool_calls' : 'stop'
+          transStream.write(
+            `data: ${JSON.stringify({
+              id: this.conversationId,
+              model: this.model,
+              object: 'chat.completion.chunk',
+              choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
+              created: this.created,
+            })}\n\n`
+          )
+        }
+        transStream.end('data: [DONE]\n\n')
+      }
+      this.onEnd?.()
+    }
+
     const decoder = new TextDecoder('utf-8')
     stream.on('data', (buffer: Buffer) => parser.feed(decoder.decode(buffer, { stream: true })))
 
     // Handle stream errors - ensure proper cleanup
     stream.once('error', (err: Error) => {
       console.error('[GLM] Stream error:', err.message)
-      // Flush any remaining tool call buffer
-      const baseChunk = createBaseChunk(this.conversationId, this.model, this.created)
-      const flushChunks = this.toolStreamParser?.flush(baseChunk) ?? []
-      for (const outChunk of flushChunks) {
-        transStream.write(`data: ${JSON.stringify(outChunk)}\n\n`)
-      }
-      const finishReason = this.toolStreamParser?.hasEmittedToolCall() ? 'tool_calls' : 'stop'
-      transStream.write(
-        `data: ${JSON.stringify({
-          id: this.conversationId,
-          model: this.model,
-          object: 'chat.completion.chunk',
-          choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
-          created: this.created,
-        })}\n\n`
-      )
-      transStream.end('data: [DONE]\n\n')
-      this.onEnd?.()
+      safeEnd(true)
     })
 
     // Handle stream close - ensure proper cleanup if not already finished
     stream.once('close', () => {
       console.log('[GLM] Stream closed')
-      // Only send finish if we haven't already
-      if (!transStream.closed) {
-        const baseChunk = createBaseChunk(this.conversationId, this.model, this.created)
-        const flushChunks = this.toolStreamParser?.flush(baseChunk) ?? []
-        for (const outChunk of flushChunks) {
-          transStream.write(`data: ${JSON.stringify(outChunk)}\n\n`)
-        }
-        const finishReason = this.toolStreamParser?.hasEmittedToolCall() ? 'tool_calls' : 'stop'
-        transStream.write(
-          `data: ${JSON.stringify({
-            id: this.conversationId,
-            model: this.model,
-            object: 'chat.completion.chunk',
-            choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
-            created: this.created,
-          })}\n\n`
-        )
-        transStream.end('data: [DONE]\n\n')
-        this.onEnd?.()
-      }
+      safeEnd(true)
     })
 
     return transStream
