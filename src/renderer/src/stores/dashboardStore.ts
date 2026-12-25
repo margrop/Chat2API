@@ -43,7 +43,7 @@ interface DashboardState {
   setChartData: (data: ChartDataPoint[]) => void
   setLoading: (loading: boolean) => void
   setError: (error: string | null) => void
-  refreshData: () => Promise<void>
+  refreshData: (options?: { checkProviderStatus?: boolean }) => Promise<void>
 }
 
 const convertLogsToActivities = (logs: LogEntry[], providers: Provider[]): ActivityItem[] => {
@@ -138,7 +138,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   setLoading: (loading) => set({ isLoading: loading }),
   setError: (error) => set({ error }),
 
-  refreshData: async () => {
+  refreshData: async (options?: { checkProviderStatus?: boolean }) => {
     const { setLoading, setError, setProxyStatus, setStatistics, setStats, setProviders, setActivities, setChartData } = get()
     
     setLoading(true)
@@ -150,7 +150,9 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       const persistentStatsPromise = window.electronAPI?.statistics?.get?.() ?? Promise.resolve(null)
       const providersPromise = window.electronAPI?.providers?.getAll?.() ?? Promise.resolve([])
       const accountsPromise = window.electronAPI?.accounts?.getAll?.() ?? Promise.resolve([])
-      const providerStatusPromise = window.electronAPI?.providers?.checkAllStatus?.() ?? Promise.resolve({})
+      const providerStatusPromise = options?.checkProviderStatus
+        ? (window.electronAPI?.providers?.checkAllStatus?.() ?? Promise.resolve({}))
+        : Promise.resolve({})
       const logsPromise = window.electronAPI?.logs?.get?.({ limit: 10 }) ?? Promise.resolve([])
       const trendPromise = window.electronAPI?.logs?.getTrend?.(7) ?? Promise.resolve([])
       const requestLogTrendPromise = window.electronAPI?.requestLogs?.getTrend?.(7) ?? Promise.resolve([])

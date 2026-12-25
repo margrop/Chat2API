@@ -119,25 +119,29 @@ export class LoadBalancer {
       return null
     }
 
+    let selected: AccountSelection | null = null
     if (preferredAccountId) {
       const preferred = candidates.find(c => c.account.id === preferredAccountId)
       if (preferred && !this.isAccountInFailure(preferredAccountId)) {
-        return preferred
+        selected = preferred
       }
     }
 
-    if (strategy === 'failover') {
-      return this.selectFailover(candidates)
+    if (!selected) {
+      if (strategy === 'failover') {
+        selected = this.selectFailover(candidates)
+      } else {
+        const healthyCandidates = candidates.filter(c => !this.isAccountInFailure(c.account.id))
+        const pool = healthyCandidates.length > 0 ? healthyCandidates : candidates
+        selected = strategy === 'fill-first'
+          ? this.selectFillFirst(pool)
+          : this.selectRoundRobin(pool, isAutoModelName(model) ? '__auto__' : undefined)
+      }
     }
 
-    const healthyCandidates = candidates.filter(c => !this.isAccountInFailure(c.account.id))
-    const pool = healthyCandidates.length > 0 ? healthyCandidates : candidates
-
-    if (strategy === 'fill-first') {
-      return this.selectFillFirst(pool)
-    }
-
-    return this.selectRoundRobin(pool, isAutoModelName(model) ? '__auto__' : undefined)
+    if (!selected) return null
+    const decrypted = storeManager.getAccountById(selected.account.id, true)
+    return decrypted ? { ...selected, account: decrypted } : selected
   }
 
   /**
@@ -176,7 +180,7 @@ export class LoadBalancer {
         resolvedActualModel = this.mapModel(model, provider)
       }
 
-      const accounts = storeManager.getAccountsByProviderId(provider.id, true)
+      const accounts = storeManager.getAccountsByProviderId(provider.id, false)
         .filter(account => this.isAccountAvailable(account))
         .filter(account => !excludeAccountIds || !excludeAccountIds.has(account.id))
         .filter(account => !excludeFailed || !this.isAccountInFailure(account.id))

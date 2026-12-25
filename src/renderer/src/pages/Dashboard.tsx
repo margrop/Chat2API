@@ -140,7 +140,7 @@ export function Dashboard() {
           <Button
             variant="outline"
             size="sm"
-            onClick={refreshData}
+            onClick={() => refreshData({ checkProviderStatus: true })}
             disabled={isLoading}
           >
             <RefreshCw className={cn('h-4 w-4 mr-2', isLoading && 'animate-spin')} />
