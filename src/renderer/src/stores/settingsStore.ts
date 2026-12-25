@@ -66,7 +66,7 @@ export const useSettingsStore = create<SettingsState>()(
           console.error('Failed to update oauthProxyMode:', error)
         }
       },
-      language: 'en-US',
+      language: (i18n.language && i18n.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US') as Language,
       setLanguage: async (language) => {
         set({ language })
         await i18n.changeLanguage(language)
@@ -212,7 +212,7 @@ export const useSettingsStore = create<SettingsState>()(
             credentialEncryption: true,
             logDesensitization: config.requestLogConfig?.redactSensitiveData ?? true,
             oauthProxyMode: config.oauthProxyMode || 'system',
-            language: config.language || 'en-US',
+            language: config.language || get().language,
           })
         } catch (error) {
           console.error('Failed to fetch config:', error)
@@ -222,8 +222,15 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'quota2api-settings',
       onRehydrateStorage: () => (state) => {
-        if (state?.language) {
-          i18n.changeLanguage(state.language)
+        try {
+          const persistedRaw = window.localStorage.getItem('quota2api-settings')
+          if (persistedRaw && state?.language) {
+            void i18n.changeLanguage(state.language)
+          }
+        } catch {
+          if (state?.language) {
+            void i18n.changeLanguage(state.language)
+          }
         }
       },
     }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useToast } from '@/hooks/use-toast'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -20,7 +21,8 @@ interface CheckinSummary {
 }
 
 export function CheckinSettings() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { toast } = useToast()
   const [config, setConfig] = useState<CheckinConfig>({
     enabled: true,
     intervalMinutes: 120,
@@ -62,6 +64,12 @@ export function CheckinSettings() {
       if (updated) setConfig(updated)
       const st = await window.electronAPI?.checkin?.getStatus()
       if (st) setStatus(st)
+    } catch (error) {
+      toast({
+        title: t('common.error'),
+        description: error instanceof Error ? error.message : t('settings.checkin.saveFailed'),
+        variant: 'destructive',
+      })
     } finally {
       setSaving(false)
     }
@@ -74,6 +82,12 @@ export function CheckinSettings() {
       if (summary) setLastSummary(summary)
       const st = await window.electronAPI?.checkin?.getStatus()
       if (st) setStatus(st)
+    } catch (error) {
+      toast({
+        title: t('common.error'),
+        description: error instanceof Error ? error.message : t('settings.checkin.runFailed'),
+        variant: 'destructive',
+      })
     } finally {
       setRunning(false)
     }
@@ -81,7 +95,7 @@ export function CheckinSettings() {
 
   const formatTime = (ts?: number | null) => {
     if (!ts) return '-'
-    return new Date(ts).toLocaleString()
+    return new Date(ts).toLocaleString(i18n.language)
   }
 
   return (

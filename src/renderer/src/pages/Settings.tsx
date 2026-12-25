@@ -59,32 +59,32 @@ export function Settings() {
       </div>
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
-        <TabsList className="grid w-full grid-cols-7 h-auto">
-          <TabsTrigger value="appearance" className="flex items-center gap-2 py-2">
+        <TabsList className="flex w-full overflow-x-auto sm:grid sm:grid-cols-7 h-auto gap-1">
+          <TabsTrigger value="appearance" title={t('settings.appearance')} aria-label={t('settings.appearance')} className="flex items-center gap-2 py-2 shrink-0">
             <Sun className="h-4 w-4" />
             <span className="hidden sm:inline">{t('settings.appearance')}</span>
           </TabsTrigger>
-          <TabsTrigger value="general" className="flex items-center gap-2 py-2">
+          <TabsTrigger value="general" title={t('settings.generalSettings')} aria-label={t('settings.generalSettings')} className="flex items-center gap-2 py-2 shrink-0">
             <SettingsIcon className="h-4 w-4" />
             <span className="hidden sm:inline">{t('settings.generalSettings')}</span>
           </TabsTrigger>
-          <TabsTrigger value="data" className="flex items-center gap-2 py-2">
+          <TabsTrigger value="data" title={t('settings.data')} aria-label={t('settings.data')} className="flex items-center gap-2 py-2 shrink-0">
             <Database className="h-4 w-4" />
             <span className="hidden sm:inline">{t('settings.data')}</span>
           </TabsTrigger>
-          <TabsTrigger value="security" className="flex items-center gap-2 py-2">
+          <TabsTrigger value="security" title={t('settings.security')} aria-label={t('settings.security')} className="flex items-center gap-2 py-2 shrink-0">
             <Shield className="h-4 w-4" />
             <span className="hidden sm:inline">{t('settings.security')}</span>
           </TabsTrigger>
-          <TabsTrigger value="managementApi" className="flex items-center gap-2 py-2">
+          <TabsTrigger value="managementApi" title={t('settings.managementApi.title')} aria-label={t('settings.managementApi.title')} className="flex items-center gap-2 py-2 shrink-0">
             <Key className="h-4 w-4" />
             <span className="hidden sm:inline">{t('settings.managementApi.title')}</span>
           </TabsTrigger>
-          <TabsTrigger value="checkin" className="flex items-center gap-2 py-2">
+          <TabsTrigger value="checkin" title={t('settings.checkin.tab')} aria-label={t('settings.checkin.tab')} className="flex items-center gap-2 py-2 shrink-0">
             <CalendarCheck className="h-4 w-4" />
             <span className="hidden sm:inline">{t('settings.checkin.tab')}</span>
           </TabsTrigger>
-          <TabsTrigger value="healthCheck" className="flex items-center gap-2 py-2">
+          <TabsTrigger value="healthCheck" title={t('settings.healthCheck.tab')} aria-label={t('settings.healthCheck.tab')} className="flex items-center gap-2 py-2 shrink-0">
             <Activity className="h-4 w-4" />
             <span className="hidden sm:inline">{t('settings.healthCheck.tab')}</span>
           </TabsTrigger>

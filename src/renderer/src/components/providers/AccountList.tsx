@@ -68,7 +68,7 @@ export function AccountList({
   onValidateAccount,
   onViewDetail,
 }: AccountListProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { toast } = useToast()
   const [validatingIds, setValidatingIds] = useState<Set<string>>(new Set())
   const [clearingChatsId, setClearingChatsId] = useState<string | null>(null)
@@ -86,26 +86,26 @@ export function AccountList({
   }> = {
     active: {
       labelKey: 'providers.active',
-      color: 'text-green-600',
-      bgColor: 'bg-green-100',
+      color: 'text-green-600 dark:text-green-400',
+      bgColor: 'bg-green-100 dark:bg-green-950/40',
       icon: Check,
     },
     inactive: {
       labelKey: 'providers.inactive',
-      color: 'text-gray-600',
-      bgColor: 'bg-gray-100',
+      color: 'text-gray-600 dark:text-gray-400',
+      bgColor: 'bg-gray-100 dark:bg-gray-800/60',
       icon: Clock,
     },
     expired: {
       labelKey: 'providers.expired',
-      color: 'text-orange-600',
-      bgColor: 'bg-orange-100',
+      color: 'text-orange-600 dark:text-orange-400',
+      bgColor: 'bg-orange-100 dark:bg-orange-950/40',
       icon: AlertCircle,
     },
     error: {
       labelKey: 'common.error',
-      color: 'text-red-600',
-      bgColor: 'bg-red-100',
+      color: 'text-red-600 dark:text-red-400',
+      bgColor: 'bg-red-100 dark:bg-red-950/40',
       icon: X,
     },
   }
@@ -250,7 +250,7 @@ export function AccountList({
 
   const formatDate = (timestamp?: number) => {
     if (!timestamp) return '-'
-    return new Date(timestamp).toLocaleString('zh-CN', {
+    return new Date(timestamp).toLocaleString(i18n.language, {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -334,10 +334,18 @@ export function AccountList({
             const isValidating = validatingIds.has(account.id)
 
             return (
-              <Card 
-                key={account.id} 
-                className="hover:shadow-sm transition-shadow cursor-pointer"
+              <Card
+                key={account.id}
+                role="button"
+                tabIndex={0}
+                className="hover:shadow-sm transition-shadow cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => onViewDetail(account)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onViewDetail(account)
+                  }
+                }}
               >
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between">

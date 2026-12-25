@@ -165,7 +165,12 @@ export function HealthCheckSettings() {
   }
 
   if (loading) {
-    return null
+    return (
+      <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
+        <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+        {t('common.loading')}
+      </div>
+    )
   }
 
   return (

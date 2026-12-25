@@ -63,7 +63,7 @@ function generateId(): string {
 }
 
 export default function ApiKeysPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { config, updateConfig, fetchConfig } = useSettingsStore()
   const [showAddDialog, setShowAddDialog] = useState(false)
   const [newKeyName, setNewKeyName] = useState('')
@@ -150,7 +150,7 @@ export default function ApiKeysPage() {
   }
 
   const formatDate = (timestamp: number) => {
-    return new Date(timestamp).toLocaleString('zh-CN', {
+    return new Date(timestamp).toLocaleString(i18n.language, {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',

@@ -74,7 +74,7 @@ test('WebAuthGate fails closed on auth status errors and ApiKeys uses crypto.get
   const gateSource = readFileSync(resolve(root, 'src/renderer/src/components/WebAuthGate.tsx'), 'utf8')
   assert.doesNotMatch(gateSource, /catch\s*\{[^}]*setAuthenticated\(true\)/)
   assert.match(gateSource, /setStatusError/)
-  assert.match(gateSource, /Retry/)
+  assert.match(gateSource, /Retry|webAuth\.retry/)
 
   const apiKeysSource = readFileSync(resolve(root, 'src/renderer/src/pages/ApiKeys.tsx'), 'utf8')
   assert.match(apiKeysSource, /crypto\.getRandomValues/)

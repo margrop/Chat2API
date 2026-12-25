@@ -98,7 +98,7 @@ export function About() {
       setUpdateInfo((current) => ({
         ...current,
         phase: 'error',
-        error: typeof error === 'string' ? error : error?.message || 'Update failed',
+        error: typeof error === 'string' ? error : error?.message || t('settings.updateCheckFailed'),
       }))
     })
 
@@ -157,7 +157,7 @@ export function About() {
       setUpdateInfo((current) => ({
         ...current,
         phase: 'error',
-        error: getUpdateErrorMessage(error, 'Update check failed'),
+        error: getUpdateErrorMessage(error, t('settings.updateCheckFailed')),
       }))
     }
   }
@@ -176,7 +176,7 @@ export function About() {
       setUpdateInfo((current) => ({
         ...current,
         phase: 'error',
-        error: getUpdateErrorMessage(error, 'Download failed'),
+        error: getUpdateErrorMessage(error, t('about.downloadFailed')),
       }))
     }
   }
@@ -188,7 +188,7 @@ export function About() {
       setUpdateInfo((current) => ({
         ...current,
         phase: 'error',
-        error: getUpdateErrorMessage(error, 'Install failed'),
+        error: getUpdateErrorMessage(error, t('about.installFailed')),
       }))
     }
   }
@@ -263,7 +263,7 @@ export function About() {
               {t('about.links')}
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {links.map((link) => (
                 <button
                   key={link.label}

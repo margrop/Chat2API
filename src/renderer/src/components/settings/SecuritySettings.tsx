@@ -59,8 +59,8 @@ export function SecuritySettings() {
           <div className="rounded-md bg-muted p-4">
             <p className="text-sm font-medium mb-2">{t('settings.example')}</p>
             <div className="space-y-1 text-sm text-muted-foreground">
-              <p>Original: sk-1234567890abcdef1234567890abcdef</p>
-              <p>Masked: sk-1234****cdef</p>
+              <p>{t('settings.originalExample')}: sk-1234567890abcdef1234567890abcdef</p>
+              <p>{t('settings.maskedExample')}: sk-1234****cdef</p>
             </div>
           </div>
         </CardContent>

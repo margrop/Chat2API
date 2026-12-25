@@ -89,26 +89,26 @@ export function AccountDetail({
   }> = {
     active: {
       labelKey: 'providers.active',
-      color: 'text-green-600',
-      bgColor: 'bg-green-100',
+      color: 'text-green-600 dark:text-green-400',
+      bgColor: 'bg-green-100 dark:bg-green-950/40',
       icon: CheckCircle2,
     },
     inactive: {
       labelKey: 'providers.inactive',
-      color: 'text-gray-600',
-      bgColor: 'bg-gray-100',
+      color: 'text-gray-600 dark:text-gray-400',
+      bgColor: 'bg-gray-100 dark:bg-gray-800/60',
       icon: Clock,
     },
     expired: {
       labelKey: 'providers.expired',
-      color: 'text-orange-600',
-      bgColor: 'bg-orange-100',
+      color: 'text-orange-600 dark:text-orange-400',
+      bgColor: 'bg-orange-100 dark:bg-orange-950/40',
       icon: AlertCircle,
     },
     error: {
       labelKey: 'common.error',
-      color: 'text-red-600',
-      bgColor: 'bg-red-100',
+      color: 'text-red-600 dark:text-red-400',
+      bgColor: 'bg-red-100 dark:bg-red-950/40',
       icon: XCircle,
     },
   }
@@ -118,7 +118,7 @@ export function AccountDetail({
 
   const formatDate = (timestamp?: number) => {
     if (!timestamp) return '-'
-    return new Date(timestamp).toLocaleString('zh-CN', {
+    return new Date(timestamp).toLocaleString(i18n.language, {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -178,30 +178,30 @@ export function AccountDetail({
       labelKey: 'dashboard.totalRequests',
       value: account.requestCount || 0,
       icon: BarChart3,
-      color: 'text-blue-600',
-      bgColor: 'bg-blue-100',
+      color: 'text-blue-600 dark:text-blue-400',
+      bgColor: 'bg-blue-100 dark:bg-blue-950/40',
     },
     {
       labelKey: 'providers.usedToday',
       value: account.todayUsed || 0,
       subtitle: account.dailyLimit ? `${t('providers.dailyLimit')}: ${account.dailyLimit}` : undefined,
       icon: Zap,
-      color: 'text-amber-600',
-      bgColor: 'bg-amber-100',
+      color: 'text-amber-600 dark:text-amber-400',
+      bgColor: 'bg-amber-100 dark:bg-amber-950/40',
     },
     {
-      labelKey: 'providers.lastCheck',
+      labelKey: 'providers.lastUsed',
       value: formatRelativeTime(account.lastUsed),
       icon: Clock,
-      color: 'text-purple-600',
-      bgColor: 'bg-purple-100',
+      color: 'text-purple-600 dark:text-purple-400',
+      bgColor: 'bg-purple-100 dark:bg-purple-950/40',
     },
     {
-      labelKey: 'apiKeys.createdAt',
+      labelKey: 'providers.createdAt',
       value: formatDate(account.createdAt),
       icon: Calendar,
-      color: 'text-green-600',
-      bgColor: 'bg-green-100',
+      color: 'text-green-600 dark:text-green-400',
+      bgColor: 'bg-green-100 dark:bg-green-950/40',
     },
   ]
 
@@ -435,7 +435,7 @@ export function AccountDetail({
                           day.total > 0 ? "bg-primary/20 hover:bg-primary/40" : "bg-muted/30"
                         )}
                         style={{ height: `${displayHeight}%` }}
-                        title={`${day.total} requests`}
+                        title={t('providers.requestsCount', { count: day.total })}
                       />
                     </div>
                     <span className="text-xs text-muted-foreground mt-1">{dayName}</span>
@@ -465,7 +465,7 @@ export function AccountDetail({
           <p className="text-xs text-muted-foreground text-center mt-4">
             {trendData.length > 0 && trendData.some(d => d.total > 0) 
               ? `${trendData.reduce((sum, d) => sum + d.total, 0)} ${t('dashboard.totalRequests')}`
-              : t('providers.sampleData')
+              : t('providers.noRequestData')
             }
           </p>
         </CardContent>
@@ -474,9 +474,9 @@ export function AccountDetail({
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t('providers.confirmDeleteAccount')}</DialogTitle>
+            <DialogTitle>{t('providers.deleteAccountTitle')}</DialogTitle>
             <DialogDescription>
-              {t('providers.confirmDeleteAccount')} "{account.name}"
+              {t('providers.confirmDeleteAccountDesc', { name: account.name })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

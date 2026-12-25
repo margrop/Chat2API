@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
+import i18n from '@/i18n'
 import { useSearchParams } from 'react-router-dom'
 import { List, type RowComponentProps } from 'react-window'
 import { Badge } from '@/components/ui/badge'
@@ -67,7 +68,7 @@ function getStatusColor(status: 'success' | 'error', statusCode: number) {
 
 function formatTime(timestamp: number) {
   const date = new Date(timestamp)
-  return date.toLocaleTimeString('en-US', {
+  return date.toLocaleTimeString(i18n.language, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -250,8 +251,16 @@ export function RequestLogList() {
       return (
         <div
           style={style}
-          className="px-2 pb-2"
+          role="button"
+          tabIndex={0}
+          className="px-2 pb-2 focus-visible:outline-none"
           onClick={() => onSelectLog(log)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              onSelectLog(log)
+            }
+          }}
         >
           <div className={`flex items-center gap-3 p-3 rounded-lg bg-muted/30 hover:bg-muted/50 cursor-pointer transition-colors h-[68px] ${activeHighlightId === log.id ? 'ring-2 ring-primary bg-primary/10' : ''}`}>
             <Badge variant="outline" className={getStatusColor(log.status, log.statusCode)}>

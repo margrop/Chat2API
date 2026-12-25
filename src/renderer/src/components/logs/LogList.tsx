@@ -1,4 +1,5 @@
 import { useCallback, useRef, useEffect } from 'react'
+import i18n from '@/i18n'
 import { List } from 'react-window'
 import { Badge } from '@/components/ui/badge'
 import { useLogsStore } from '@/stores/logsStore'
@@ -26,7 +27,7 @@ const levelTextColors: Record<string, string> = {
 
 const formatTime = (timestamp: number): string => {
   const date = new Date(timestamp)
-  return date.toLocaleString('zh-CN', {
+  return date.toLocaleString(i18n.language, {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

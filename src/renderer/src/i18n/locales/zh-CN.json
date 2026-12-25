@@ -275,7 +275,13 @@
     "clearCooldownTitle": "点击立即解除冷却",
     "clickToAddAccount": "点击下方按钮添加第一个账号或批量导入",
     "batchFailedDetails": "失败明细",
-    "batchLineNumber": "第 {{line}} 行"
+    "batchLineNumber": "第 {{line}} 行",
+    "lastUsed": "最近使用",
+    "createdAt": "创建时间",
+    "noRequestData": "近 7 天暂无请求记录",
+    "requestsCount": "{{count}} 次请求",
+    "deleteAccountTitle": "删除账号",
+    "confirmDeleteAccountDesc": "确定要删除账号「{{name}}」吗？此操作无法撤销。"
   },
   "loginGuide": {
     "getToken": "获取 {{provider}} 凭证",
@@ -869,7 +875,9 @@
         "limited": "暂受限制",
         "failed": "签到失败",
         "unsupported": "不支持"
-      }
+      },
+      "saveFailed": "保存签到设置失败",
+      "runFailed": "执行签到失败"
     },
     "healthCheck": {
       "tab": "健康监控",
@@ -900,7 +908,12 @@
       "statusDegraded": "存在异常账号 (HTTP 503)",
       "healthyCount": "正常 {{count}}",
       "unhealthyCount": "异常 {{count}}"
-    }
+    },
+    "expandSidebar": "展开侧边栏",
+    "collapseSidebar": "折叠侧边栏",
+    "closeBehaviorHelp": "点击窗口关闭按钮时的默认行为",
+    "originalExample": "脱敏前",
+    "maskedExample": "脱敏后"
   },
   "common": {
     "save": "保存",
@@ -1055,7 +1068,9 @@
     "appUpdates": "应用更新",
     "credits": "由开源社区 ❤️ 制作",
     "builtWith": "基于 Electron、React、TypeScript、Tailwind CSS、Zustand、Koa 等优秀的开源项目构建。",
-    "website": "官方网站"
+    "website": "官方网站",
+    "downloadFailed": "下载更新失败",
+    "installFailed": "安装更新失败"
   },
   "prompts": {
     "title": "工具调用模拟",
@@ -1250,5 +1265,23 @@
   "doubao": {
     "name": "豆包 Doubao",
     "description": "字节跳动豆包 - 网页/桌面会话每日签到 (+200 体验额度/天)"
+  },
+  "webAuth": {
+    "loading": "正在加载 Quota2API...",
+    "connectionError": "连接失败",
+    "statusError": "无法验证登录状态，请检查网络连接后重试。",
+    "retry": "重试",
+    "title": "Quota2API Web",
+    "enterPassword": "请输入 Web 管理密码以继续",
+    "passwordPlaceholder": "管理密码",
+    "invalidPassword": "密码错误",
+    "connectFailed": "无法连接到服务器",
+    "signingIn": "正在登录...",
+    "signIn": "登录"
+  },
+  "errorBoundary": {
+    "title": "应用发生错误",
+    "componentStack": "组件调用栈",
+    "reload": "重新加载"
   }
 }
