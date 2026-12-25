@@ -30,9 +30,17 @@
         <input
           id="callbackOrServer"
           type="text"
-          placeholder="http://192.168.1.10:8080/api/web/oauth/callback?session=..."
+          placeholder="https://quota2api.example.com/api/web/oauth/callback?session=..."
           autocomplete="off"
         />
+      </div>
+
+      <div id="httpWarningBox" class="warning-box hidden" role="alert">
+        <p class="warning-text" id="httpWarningText"></p>
+        <label class="checkbox-row warning-confirm">
+          <input type="checkbox" id="confirmInsecureHttp" />
+          <span id="labelConfirmInsecureHttp">I understand the risk and confirm plaintext HTTP</span>
+        </label>
       </div>
 
       <div class="field">
