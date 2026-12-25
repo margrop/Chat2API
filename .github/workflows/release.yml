@@ -11,8 +11,31 @@ permissions:
   contents: write
 
 jobs:
+  # 预先串行创建唯一的 Draft Release，防止 5 个 Desktop matrix job 并发调用
+  # electron-builder --publish=always 时因竞态产生多个重复 Draft Release
+  prepare-release:
+    name: Prepare Draft Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Ensure single Draft Release exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$GITHUB_REF_NAME" \
+              --notes "" \
+              --draft
+          fi
+
   release:
     name: Desktop (${{ matrix.os }} / ${{ matrix.arch }})
+    needs: [prepare-release]
+    if: always() && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped')
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
