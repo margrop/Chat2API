@@ -91,7 +91,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
     "autoprefixer": "^10.4.20",
-    "electron": "^33.0.2",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "electron-vite": "^2.3.0",
     "playwright-core": "^1.52.0",
@@ -238,10 +238,12 @@
       "maintainer": "Quota2API Team <support@quota2api.com>",
       "artifactName": "${productName}-${version}-${arch}.${ext}",
       "desktop": {
-        "Name": "Quota2API",
-        "Comment": "统一管理多个 AI 服务提供商",
-        "Categories": "Utility;Network;",
-        "StartupWMClass": "quota2api"
+        "entry": {
+          "Name": "Quota2API",
+          "Comment": "统一管理多个 AI 服务提供商",
+          "Categories": "Utility;Network;",
+          "StartupWMClass": "quota2api"
+        }
       }
     },
     "appImage": {
