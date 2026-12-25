@@ -9,15 +9,14 @@ import { PassThrough } from 'stream'
 import { createParser } from 'eventsource-parser'
 import FormData from 'form-data'
 import { Account, Provider } from '../../store/types'
-import { hasToolUse, parseToolUse, ToolCall } from '../promptToolUse'
-import { parseToolCallsFromText } from '../utils/toolParser'
-import { 
-  createToolCallState, 
-  processStreamContent, 
-  flushToolCallBuffer,
+import {
+  parseToolCalls,
+  createStreamState,
+  processStreamToolContent,
+  flushStreamToolBuffer,
   createBaseChunk,
-  ToolCallState 
-} from '../utils/streamToolHandler'
+  type StreamState,
+} from '../utils/toolParser/index'
 
 const ZAI_API_BASE = 'https://chat.z.ai'
 const X_FE_VERSION = 'prod-fe-1.1.37'
@@ -578,7 +577,7 @@ export class ZaiStreamHandler {
   private content: string = ''
   private toolCallsSent: boolean = false
   private lastMessageId: string = ''
-  private toolCallState: ToolCallState
+  private toolCallState: StreamState
   private sentRole: boolean = false
   private sentThinkingRole: boolean = false
   private streamEnded: boolean = false
@@ -589,7 +588,7 @@ export class ZaiStreamHandler {
     this.model = model
     this.created = Math.floor(Date.now() / 1000)
     this.onEnd = onEnd
-    this.toolCallState = createToolCallState()
+    this.toolCallState = createStreamState()
   }
 
   setChatId(chatId: string) {
@@ -603,7 +602,7 @@ export class ZaiStreamHandler {
   private sendToolCalls(transStream: PassThrough): void {
     if (this.toolCallsSent) return
     
-    const toolCalls = parseToolUse(this.content)
+    const { toolCalls } = parseToolCalls(this.content)
     if (toolCalls && toolCalls.length > 0) {
       this.toolCallsSent = true
       
@@ -723,13 +722,7 @@ export class ZaiStreamHandler {
             
             // Process tool call interception
             const baseChunk = createBaseChunk(this.chatId, this.model, this.created)
-            const { chunks: outputChunks } = processStreamContent(
-              cleanedContent, 
-              this.toolCallState, 
-              baseChunk, 
-              !this.sentRole && !this.sentThinkingRole,
-              'zai'
-            )
+            const { chunks: outputChunks } = processStreamToolContent(cleanedContent, this.toolCallState, baseChunk, !this.sentRole && !this.sentThinkingRole)
 
             for (const outChunk of outputChunks) {
               transStream.write(`data: ${JSON.stringify(outChunk)}\n\n`)
@@ -741,7 +734,7 @@ export class ZaiStreamHandler {
             
             // Flush any remaining tool calls
             const baseChunk = createBaseChunk(this.chatId, this.model, this.created)
-            const flushChunks = flushToolCallBuffer(this.toolCallState, baseChunk, 'zai')
+            const flushChunks = flushStreamToolBuffer(this.toolCallState, baseChunk)
             
             for (const outChunk of flushChunks) {
               transStream.write(`data: ${JSON.stringify(outChunk)}\n\n`)

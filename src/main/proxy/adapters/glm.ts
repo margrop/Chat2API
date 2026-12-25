@@ -13,10 +13,7 @@ import FormData from 'form-data'
 import mime from 'mime-types'
 import path from 'path'
 import { toolsToSystemPrompt, TOOL_WRAP_HINT, hasToolPromptInjected } from '../utils/tools'
-import { parseToolCallsFromText } from '../utils/toolParser'
-import { 
-  createBaseChunk,
-} from '../utils/streamToolHandler'
+import { parseToolCalls, createBaseChunk } from '../utils/toolParser/index'
 import { getProviderToolProfile } from '../toolCalling/providerProfiles'
 import { ToolStreamParser } from '../toolCalling/ToolStreamParser'
 import type { ToolCallingPlan } from '../toolCalling/types'
@@ -1060,7 +1057,7 @@ export class GLMStreamHandler {
 
               const { content: cleanContent, toolCalls } = this.toolCallingPlan?.shouldParseResponse
                 ? { content: fullText, toolCalls: [] }
-                : parseToolCallsFromText(fullText, 'glm')
+                : parseToolCalls(fullText)
 
               resolve({
                 id: this.conversationId,

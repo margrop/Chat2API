@@ -11,9 +11,7 @@ export default defineConfig({
           '@koa/router',
           'koa',
           'koa-bodyparser',
-          'koa-router',
           'eventsource-parser',
-          'js-sha3',
           'mime-types',
           'zstd-codec',
           'electron-store',
@@ -54,7 +52,8 @@ export default defineConfig({
     plugins: [react()],
     resolve: {
       alias: {
-        '@': resolve(__dirname, 'src/renderer/src')
+        '@': resolve(__dirname, 'src/renderer/src'),
+        '@shared': resolve(__dirname, 'src/shared')
       }
     },
     server: {

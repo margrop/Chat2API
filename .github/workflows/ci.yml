@@ -43,6 +43,9 @@ jobs:
       - name: Build Web server
         run: npm run build:web:server
 
+      - name: Build Browser Extension
+        run: npm run build:extension
+
       - name: Run P0 HTTP Proxy & Management API E2E tests
         run: npm run test:e2e:http
 

@@ -151,7 +151,7 @@ export class FileStore<T extends Record<string, unknown> = Record<string, unknow
   }
 
   get store(): T {
-    return this.data
+    return clone(this.data)
   }
 
   set store(value: T) {
@@ -183,7 +183,7 @@ export class FileStore<T extends Record<string, unknown> = Record<string, unknow
   get<R = unknown>(key: string, defaultValue?: R): R
   get(key: string, defaultValue?: unknown): unknown {
     if (!key) {
-      return this.data
+      return clone(this.data)
     }
     const parts = this.parseSafePath(key)
     let current: unknown = this.data
@@ -197,7 +197,7 @@ export class FileStore<T extends Record<string, unknown> = Record<string, unknow
       }
       current = (current as Record<string, unknown>)[part]
     }
-    return current === undefined ? defaultValue : current
+    return current === undefined ? defaultValue : clone(current)
   }
 
   set(key: string | Partial<T>, value?: unknown): void {

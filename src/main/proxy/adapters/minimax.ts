@@ -12,14 +12,14 @@ import { createParser, EventSourceMessage } from 'eventsource-parser'
 import FormData from 'form-data'
 import { Account, Provider } from '../../store/types'
 import { toolsToSystemPrompt, TOOL_WRAP_HINT, hasToolPromptInjected, shouldInjectToolPrompt } from '../utils/tools'
-import { parseToolCallsFromText } from '../utils/toolParser'
-import { 
-  createToolCallState, 
-  processStreamContent, 
-  flushToolCallBuffer,
+import {
+  parseToolCalls,
+  createStreamState,
+  processStreamToolContent,
+  flushStreamToolBuffer,
   createBaseChunk,
-  ToolCallState 
-} from '../utils/streamToolHandler'
+  type StreamState,
+} from '../utils/toolParser/index'
 
 const AGENT_BASE_URL = 'https://agent.minimaxi.com'
 const CLOUD_API_BASE_URL = 'https://agent.minimax.cn'
@@ -132,7 +132,7 @@ export function createMiniMaxCloudStreamTransform(
 ): PassThrough {
   const transStream = new PassThrough()
   const created = unixTimestamp()
-  const toolState: ToolCallState = createToolCallState()
+  const toolState: StreamState = createStreamState()
   let isFirstChunk = true
   let hasEmittedContent = false
   let hasEmittedThinking = false
@@ -155,7 +155,7 @@ export function createMiniMaxCloudStreamTransform(
     if (ended) return
     ended = true
 
-    const flushed = flushToolCallBuffer(toolState, baseChunk, 'minimax')
+    const flushed = flushStreamToolBuffer(toolState, baseChunk)
     for (const chunk of flushed) {
       transStream.write(`data: ${JSON.stringify(chunk)}\n\n`)
     }
@@ -188,13 +188,7 @@ export function createMiniMaxCloudStreamTransform(
           }
           if (typeof chunk.msg_content === 'string' && chunk.msg_content.length > 0) {
             hasEmittedContent = true
-            const { chunks } = processStreamContent(
-              chunk.msg_content,
-              toolState,
-              baseChunk,
-              isFirstChunk,
-              'minimax'
-            )
+            const { chunks } = processStreamToolContent(chunk.msg_content, toolState, baseChunk, isFirstChunk)
             for (const c of chunks) {
               isFirstChunk = false
               transStream.write(`data: ${JSON.stringify(c)}\n\n`)
@@ -215,13 +209,7 @@ export function createMiniMaxCloudStreamTransform(
           }
           if (!hasEmittedContent && typeof msg.msg_content === 'string' && msg.msg_content.length > 0) {
             hasEmittedContent = true
-            const { chunks } = processStreamContent(
-              msg.msg_content,
-              toolState,
-              baseChunk,
-              isFirstChunk,
-              'minimax'
-            )
+            const { chunks } = processStreamToolContent(msg.msg_content, toolState, baseChunk, isFirstChunk)
             for (const c of chunks) {
               isFirstChunk = false
               transStream.write(`data: ${JSON.stringify(c)}\n\n`)
@@ -320,7 +308,7 @@ export async function collectMiniMaxCloudResponse(
 
   const fullContent = finalContent || contentAcc
   const fullThinking = finalThinking || thinkingAcc
-  const { content: cleanContent, toolCalls } = parseToolCallsFromText(fullContent, 'minimax')
+  const { content: cleanContent, toolCalls } = parseToolCalls(fullContent)
 
   return {
     id: String(sessionId),
@@ -1120,7 +1108,7 @@ export class MiniMaxAdapter {
     let pollCount = 0
     const maxPolls = 120
     const pollInterval = 500
-    const toolCallState = createToolCallState()
+    const toolCallState = createStreamState()
     let sentRole = false
     let sentThinkingRole = false
     let lastMsgId = ''
@@ -1253,13 +1241,7 @@ export class MiniMaxAdapter {
               const newChunk = currentContent.substring(lastContent.length)
               
               const baseChunk = createBaseChunk(chatId.toString(), model, created)
-              const { chunks: outputChunks } = processStreamContent(
-                newChunk, 
-                toolCallState, 
-                baseChunk, 
-                !sentRole,
-                'minimax'
-              )
+              const { chunks: outputChunks } = processStreamToolContent(newChunk, toolCallState, baseChunk, !sentRole)
 
               for (const outChunk of outputChunks) {
                 transStream.write(`data: ${JSON.stringify(outChunk)}\n\n`)
@@ -1276,7 +1258,7 @@ export class MiniMaxAdapter {
               console.log('[MiniMax] Stream completed - chat_status: 2, polls:', pollCount, 'content length:', lastContent.length, 'thinking length:', lastThinkingContent.length)
               
               const baseChunk = createBaseChunk(chatId.toString(), model, created)
-              const flushChunks = flushToolCallBuffer(toolCallState, baseChunk, 'minimax')
+              const flushChunks = flushStreamToolBuffer(toolCallState, baseChunk)
               
               for (const outChunk of flushChunks) {
                 transStream.write(`data: ${JSON.stringify(outChunk)}\n\n`)
@@ -1522,14 +1504,14 @@ export class MiniMaxStreamHandler {
   private model: string
   private created: number
   private onEnd?: (chatId: string) => void
-  private toolCallState: ToolCallState
+  private toolCallState: StreamState
   private sentRole: boolean = false
 
   constructor(model: string, onEnd?: (chatId: string) => void) {
     this.model = model
     this.created = Math.floor(Date.now() / 1000)
     this.onEnd = onEnd
-    this.toolCallState = createToolCallState()
+    this.toolCallState = createStreamState()
   }
 
   setChatId(chatId: string) {
@@ -1588,7 +1570,7 @@ export class MiniMaxStreamHandler {
           if (type === 8) {
             // Flush any remaining tool calls
             const baseChunk = createBaseChunk(this.chatId, this.model, this.created)
-            const flushChunks = flushToolCallBuffer(this.toolCallState, baseChunk, 'minimax')
+            const flushChunks = flushStreamToolBuffer(this.toolCallState, baseChunk)
             
             for (const outChunk of flushChunks) {
               transStream.write(`data: ${JSON.stringify(outChunk)}\n\n`)
@@ -1636,13 +1618,7 @@ export class MiniMaxStreamHandler {
 
             // Process tool call interception
             const baseChunk = createBaseChunk(this.chatId, this.model, this.created)
-            const { chunks: outputChunks } = processStreamContent(
-              chunk, 
-              this.toolCallState, 
-              baseChunk, 
-              !this.sentRole,
-              'minimax'
-            )
+            const { chunks: outputChunks } = processStreamToolContent(chunk, this.toolCallState, baseChunk, !this.sentRole)
 
             for (const outChunk of outputChunks) {
               transStream.write(`data: ${JSON.stringify(outChunk)}\n\n`)
@@ -1652,7 +1628,7 @@ export class MiniMaxStreamHandler {
 
             if (isEnd === 0) {
               // Flush any remaining tool calls
-              const flushChunks = flushToolCallBuffer(this.toolCallState, baseChunk, 'minimax')
+              const flushChunks = flushStreamToolBuffer(this.toolCallState, baseChunk)
               
               for (const outChunk of flushChunks) {
                 transStream.write(`data: ${JSON.stringify(outChunk)}\n\n`)
