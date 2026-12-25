@@ -12,6 +12,7 @@ import {
   DEFAULT_CONFIG,
 } from './types'
 import { normalizeToolCallingConfig } from '../../shared/toolCalling'
+import { maskSensitiveObject } from '../utils/configMasking'
 
 /**
  * Config Manager class
@@ -37,7 +38,7 @@ export class ConfigManager {
     const updated = storeManager.updateConfig(updates)
     
     storeManager.addLog('info', 'Update app configuration', {
-      data: { updates },
+      data: { updates: maskSensitiveObject(updates) },
     })
     
     return updated

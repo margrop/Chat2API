@@ -338,9 +338,6 @@ export class QwenAiAdapter {
     const url = `${QWEN_AI_BASE}/api/v2/chat/completions?chat_id=${chatId}`
 
     console.log('[QwenAI] Sending request to /api/v2/chat/completions...')
-    console.log('[QwenAI] Request URL:', url)
-    console.log('[QwenAI] Request payload:', JSON.stringify(payload, null, 2))
-    console.log('[QwenAI] Request headers:', JSON.stringify(this.getHeaders(chatId), null, 2))
 
     const response = await this.axiosInstance.post(url, payload, {
       headers: {
@@ -352,7 +349,6 @@ export class QwenAiAdapter {
     })
 
     console.log('[QwenAI] Response status:', response.status)
-    console.log('[QwenAI] Response headers:', JSON.stringify(response.headers, null, 2))
 
     return {
       response,
@@ -486,8 +482,6 @@ export class QwenAiStreamHandler {
             const phase = delta.phase
             const status = delta.status
             const content = delta.content || ''
-
-            console.log('[QwenAI] Phase:', phase, 'Status:', status, 'Content:', content.substring(0, 50))
 
             if (phase === 'think') {
               if (status !== 'finished') {
@@ -624,7 +618,6 @@ export class QwenAiStreamHandler {
 
     stream.on('data', (buffer: Buffer) => {
       const text = buffer.toString()
-      console.log('[QwenAI] Raw stream data:', text.substring(0, 500))
       parser.feed(text)
     })
     stream.once('error', (err: Error) => {

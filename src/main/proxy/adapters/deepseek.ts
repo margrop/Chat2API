@@ -152,7 +152,7 @@ export class DeepSeekAdapter {
     if (!bizData?.token) {
       tokenCache.delete(this.token)
       const errorMsg = result.data?.msg || result.data?.data?.biz_msg || 'Unknown error'
-      console.log('[DeepSeek] Token response data:', JSON.stringify(result.data, null, 2))
+      console.log('[DeepSeek] Token acquisition failed:', errorMsg)
       throw createAuthError(`Failed to acquire token: ${errorMsg}`, 401)
     }
 

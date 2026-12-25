@@ -58,8 +58,6 @@ const providerIcons: Record<string, string> = {
 }
 
 function mapOAuthCredentials(providerId: string | undefined, credentials: Record<string, string>): Record<string, string> {
-  console.log('[mapOAuthCredentials] Input providerId:', providerId, 'credentials:', JSON.stringify(credentials, null, 2))
-  
   if (!providerId) {
     console.log('[mapOAuthCredentials] No providerId, returning as-is')
     return credentials
@@ -153,7 +151,6 @@ function mapOAuthCredentials(providerId: string | undefined, credentials: Record
       console.log('[mapOAuthCredentials] Using existing ph_token')
     }
     
-    console.log('[mapOAuthCredentials] Mimo result:', JSON.stringify(result, null, 2))
     return result
   }
 
@@ -349,13 +346,8 @@ export function AddProviderDialog({
         selectedProviderData.id as ProviderVendor
       )
       
-      console.log('[AddProviderDialog] OAuth result:', JSON.stringify(result, null, 2))
-      
       if (result?.success && result.credentials) {
-        console.log('[AddProviderDialog] OAuth success, credentials:', JSON.stringify(result.credentials, null, 2))
-        
         const mappedCredentials = mapOAuthCredentials(selectedProviderData?.id, result.credentials)
-        console.log('[AddProviderDialog] Mapped credentials:', JSON.stringify(mappedCredentials, null, 2))
         
         const hasAllRequiredFields = selectedProviderData.credentialFields
           .filter(f => f.required)

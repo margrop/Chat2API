@@ -430,7 +430,6 @@ export class QwenAdapter {
     })
 
     console.log('[Qwen] Response status:', response.status)
-    console.log('[Qwen] Response headers:', JSON.stringify(response.headers, null, 2))
 
     return { response, sessionId, reqId }
   }
@@ -649,8 +648,6 @@ export class QwenStreamHandler {
               const eventMessages: Array<{ msg: any, hasMultiLoad: boolean }> = []
 
               for (const msg of result.data.messages) {
-                console.log('[Qwen] Message detail:', JSON.stringify(msg).substring(0, 500))
-
                 // Collect thinking content from meta_data.multi_load
                 const metaData = msg.meta_data || {}
                 const multiLoad = metaData.multi_load || []
@@ -685,7 +682,6 @@ export class QwenStreamHandler {
               if (!this.sentRole && eventThinkingContent.length > this.thinkingContent.length) {
                 const chunk = eventThinkingContent.substring(this.thinkingContent.length)
                 this.thinkingContent = eventThinkingContent
-                console.log('[Qwen] Thinking chunk, length:', chunk.length, 'content:', chunk.substring(0, 50), 'type:', eventThinkingType, 'prev:', this.thinkingContent.length - chunk.length, '->', this.thinkingContent.length)
 
                 if (chunk.trim()) {
                   // Send reasoning_content delta

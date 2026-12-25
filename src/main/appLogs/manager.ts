@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { LogEntry } from '../store/types.ts'
@@ -28,7 +28,8 @@ export class AppLogManager {
   async initialize(): Promise<void> {
     if (this.initialized) return
 
-    mkdirSync(this.storageDir, { recursive: true })
+    mkdirSync(this.storageDir, { recursive: true, mode: 0o700 })
+    try { chmodSync(this.storageDir, 0o700) } catch { /* ignore on non-POSIX */ }
     this.logs = this.trimLogs(this.loadLogs())
     this.initialized = true
   }
@@ -243,7 +244,8 @@ export class AppLogManager {
     }
 
     const content = this.logs.map((entry) => JSON.stringify(entry)).join('\n')
-    writeFileSync(this.logFile, content, 'utf-8')
+    writeFileSync(this.logFile, content, { encoding: 'utf-8', mode: 0o600 })
+    try { chmodSync(this.logFile, 0o600) } catch { /* ignore on non-POSIX */ }
     this.dirty = false
   }
 }

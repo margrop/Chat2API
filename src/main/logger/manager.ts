@@ -44,8 +44,9 @@ class LogManager {
     const logDir = path.join(userDataPath, 'logs')
     
     if (!fs.existsSync(logDir)) {
-      fs.mkdirSync(logDir, { recursive: true })
+      fs.mkdirSync(logDir, { recursive: true, mode: 0o700 })
     }
+    try { fs.chmodSync(logDir, 0o700) } catch { /* ignore on non-POSIX */ }
     
     this.logFile = path.join(logDir, 'app.log')
   }
@@ -93,7 +94,8 @@ class LogManager {
   private async saveLogs(): Promise<void> {
     try {
       const content = this.logs.map(log => JSON.stringify(log)).join('\n')
-      await fs.promises.writeFile(this.logFile, content, 'utf-8')
+      await fs.promises.writeFile(this.logFile, content, { encoding: 'utf-8', mode: 0o600 })
+      try { await fs.promises.chmod(this.logFile, 0o600) } catch { /* ignore on non-POSIX */ }
     } catch (error) {
       console.error('Failed to save logs:', error)
     }
