@@ -141,12 +141,12 @@ test('OAuth adapters avoid unsupported zstd Accept-Encoding and Kimi/Qwen/Mimo e
   const minimaxAdapterSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/main/oauth/adapters/minimax.ts'), 'utf8')
   assert.equal(minimaxAdapterSrc.includes('/v1/api/user/device/register'), true)
 
-  const addProviderSrc = fs.readFileSync(
-    path.join(ROOT_DIR, 'src/renderer/src/components/providers/AddProviderDialog.tsx'),
+  const helperSrc = fs.readFileSync(
+    path.join(ROOT_DIR, 'src/renderer/src/lib/providerHelpers.ts'),
     'utf8'
   )
-  assert.equal(addProviderSrc.includes("'qwen-ai': 'token'"), true)
-  assert.equal(addProviderSrc.includes("'zai': 'token'"), true)
+  assert.equal(helperSrc.includes("'qwen-ai': 'token'"), true)
+  assert.equal(helperSrc.includes("zai: 'token'"), true)
 })
 
 test('TokenProviderOAuthAdapter accepts captured OAuth keys for modelscope, doubao, and workbuddy', async () => {

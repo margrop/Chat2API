@@ -382,6 +382,7 @@ export interface SessionRecord {
  * Global session management settings
  */
 export interface SessionConfig {
+  mode?: 'single' | 'multi'
   /** Session timeout (minutes), default 30 */
   sessionTimeout: number
   /** Max messages per session, default 50 */

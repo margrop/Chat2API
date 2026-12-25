@@ -337,7 +337,7 @@ interface PromptsAPI {
 }
 
 interface SessionConfig {
-  mode: 'single'
+  mode?: 'single' | 'multi'
   sessionTimeout: number
   maxMessagesPerSession: number
   deleteAfterTimeout: boolean

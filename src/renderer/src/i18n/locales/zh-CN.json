@@ -57,7 +57,20 @@
     "hoursAgo": "{{count}}小时前",
     "daysAgo": "{{count}}天前",
     "proxyStartFailed": "启动代理服务失败，请检查端口是否被占用并在“代理设置”中调整端口。",
-    "proxyStopFailed": "停止代理服务失败，请查看日志了解详情。"
+    "proxyStopFailed": "停止代理服务失败，请查看日志了解详情。",
+    "onboarding": {
+      "title": "快速上手指南",
+      "description": "三步完成账号接入并开始调用本地 OpenAI 兼容接口",
+      "quickStart": "新手引导",
+      "ready": "已就绪",
+      "step1Title": "添加账号",
+      "step1Desc": "通过浏览器 OAuth 登录、粘贴 cURL 或手动凭证添加至少一个活跃账号。",
+      "step2Title": "启动代理服务",
+      "step2Desc": "开启本地 HTTP 代理端口，暴露 /v1/chat/completions 等接口。",
+      "step3Title": "复制接入信息",
+      "copiedSnippet": "已复制到剪贴板",
+      "clientSnippets": "客户端接入示例"
+    }
   },
   "providers": {
     "title": "供应商管理",
@@ -682,7 +695,10 @@
     "logId": "日志 ID",
     "copiedToClipboard": "已复制到剪贴板",
     "copyFailed": "复制失败",
-    "unableToCopy": "无法复制到剪贴板"
+    "unableToCopy": "无法复制到剪贴板",
+    "searchPlaceholder": "搜索模型、供应商、账号或错误...",
+    "allProviders": "全部供应商",
+    "allModels": "全部模型"
   },
   "settings": {
     "title": "设置",
@@ -992,7 +1008,8 @@
     "copySuccess": "复制成功",
     "copySuccessDesc": "已复制 {{count}} 个模型名称到剪贴板",
     "pageInfo": "第 {{current}} / {{total}} 页",
-    "loading": "加载中..."
+    "loading": "加载中...",
+    "copyModel": "复制模型名"
   },
   "modelEditor": {
     "title": "模型管理 - {{name}}",
@@ -1163,7 +1180,14 @@
     "deleteAfterChat": "对话记录清理",
     "deleteAfterChatHint": "每次对话结束后自动删除Web端对话记录",
     "configSaved": "会话配置已保存",
-    "configSaveFailed": "保存会话配置失败"
+    "configSaveFailed": "保存会话配置失败",
+    "sessionMode": "会话模式",
+    "sessionModeDesc": "单会话模式复用单一上下文；多会话模式支持按账号并行维护多个独立对话上下文。",
+    "modeSingle": "单会话模式 (Single)",
+    "modeMulti": "多会话模式 (Multi)",
+    "sessionTimeout": "会话超时（分钟）",
+    "maxMessagesPerSession": "单会话最大消息数",
+    "maxSessionsPerAccount": "单账号最大并发会话数"
   },
   "contextManagement": {
     "title": "上下文管理",

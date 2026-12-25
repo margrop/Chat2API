@@ -25,28 +25,7 @@ import { useToast } from '@/hooks/use-toast'
 import { Search, Copy, CheckCircle2, XCircle, Cpu, Check, Square, Database, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Account, EffectiveModel } from '@/types/electron'
-import deepseekIcon from '@/assets/providers/deepseek.svg'
-import glmIcon from '@/assets/providers/glm.svg'
-import kimiIcon from '@/assets/providers/kimi.svg'
-import minimaxIcon from '@/assets/providers/minimax.svg'
-import mimoIcon from '@/assets/providers/mimo.svg'
-import perplexityIcon from '@/assets/providers/perplexity.svg'
-import qwenIcon from '@/assets/providers/qwen.svg'
-import zaiIcon from '@/assets/providers/zai.svg'
-import modelMappingIcon from '@/assets/providers/model-mapping.svg'
-
-const providerIcons: Record<string, string> = {
-  deepseek: deepseekIcon,
-  glm: glmIcon,
-  kimi: kimiIcon,
-  minimax: minimaxIcon,
-  mimo: mimoIcon,
-  perplexity: perplexityIcon,
-  qwen: qwenIcon,
-  'qwen-ai': qwenIcon,
-  zai: zaiIcon,
-  mapping: modelMappingIcon,
-}
+import { PROVIDER_ICONS } from '@/lib/providerHelpers'
 
 interface ModelInfo {
   id: string
@@ -62,13 +41,14 @@ interface ModelRowProps {
   model: ModelInfo
   isSelected: boolean
   onSelect: (modelId: string) => void
+  onCopyModel: (modelName: string) => void
   t: (key: string, params?: Record<string, any>) => string
 }
 
 const PAGE_SIZE = 50
 
-const ModelRow = memo(({ model, isSelected, onSelect, t }: ModelRowProps) => {
-  const providerIcon = providerIcons[model.providerId]
+const ModelRow = memo(({ model, isSelected, onSelect, onCopyModel, t }: ModelRowProps) => {
+  const providerIcon = PROVIDER_ICONS[model.providerId]
   
   return (
     <TableRow 
@@ -86,9 +66,25 @@ const ModelRow = memo(({ model, isSelected, onSelect, t }: ModelRowProps) => {
         )}
       </TableCell>
       <TableCell>
-        <code className="text-sm bg-muted px-2 py-1 rounded">
-          {model.name}
-        </code>
+        <div className="flex items-center gap-1.5">
+          <code className="text-sm bg-muted px-2 py-1 rounded">
+            {model.name}
+          </code>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 text-muted-foreground hover:text-foreground"
+            title={t('models.copyModel')}
+            aria-label={t('models.copyModel')}
+            onClick={(e) => {
+              e.stopPropagation()
+              onCopyModel(model.name)
+            }}
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </Button>
+        </div>
       </TableCell>
       <TableCell>
         <div className="flex items-center gap-2">
@@ -255,6 +251,12 @@ export function ModelList() {
     
     return filtered
   }, [modelList, selectedProvider, searchQuery])
+
+  useEffect(() => {
+    setCurrentPage(1)
+    setSelectedModels(new Set())
+    setSelectAll(false)
+  }, [searchQuery, selectedProvider])
   
   const totalPages = useMemo(() => {
     return Math.ceil(filteredModels.length / PAGE_SIZE)
@@ -331,6 +333,23 @@ export function ModelList() {
     }
   }, [filteredModels, selectedModels, t])
   
+  const handleCopySingle = useCallback(async (modelName: string) => {
+    try {
+      await navigator.clipboard.writeText(modelName)
+      toast({
+        title: t('models.copySuccess'),
+        description: modelName,
+      })
+    } catch (error) {
+      console.error('Failed to copy model name:', error)
+      toast({
+        title: t('common.error'),
+        description: t('common.error'),
+        variant: 'destructive',
+      })
+    }
+  }, [t, toast])
+
   const handleCopyAll = useCallback(async () => {
     if (filteredModels.length === 0) {
       toast({
@@ -498,6 +517,7 @@ export function ModelList() {
                       model={model}
                       isSelected={selectedModels.has(model.id)}
                       onSelect={handleSelectModel}
+                      onCopyModel={handleCopySingle}
                       t={t}
                     />
                   ))}

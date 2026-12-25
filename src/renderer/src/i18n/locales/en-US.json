@@ -57,7 +57,20 @@
     "hoursAgo": "{{count}}h ago",
     "daysAgo": "{{count}}d ago",
     "proxyStartFailed": "Failed to start proxy service. The configured port may be in use—please check Proxy Settings.",
-    "proxyStopFailed": "Failed to stop proxy service. Please check Logs for details."
+    "proxyStopFailed": "Failed to stop proxy service. Please check Logs for details.",
+    "onboarding": {
+      "title": "Quick Start Guide",
+      "description": "Connect your first account and start using the local OpenAI-compatible API in 3 steps",
+      "quickStart": "Quick Start",
+      "ready": "Ready",
+      "step1Title": "Add an Account",
+      "step1Desc": "Sign in via browser OAuth, paste a cURL command, or enter credentials manually.",
+      "step2Title": "Start Proxy Service",
+      "step2Desc": "Start the local HTTP proxy to expose /v1/chat/completions and /v1/models.",
+      "step3Title": "Copy Connection Info",
+      "copiedSnippet": "Copied to clipboard",
+      "clientSnippets": "Client Snippets"
+    }
   },
   "providers": {
     "title": "Provider Management",
@@ -682,7 +695,10 @@
     "logId": "Log ID",
     "copiedToClipboard": "Copied to clipboard",
     "copyFailed": "Copy Failed",
-    "unableToCopy": "Unable to copy to clipboard"
+    "unableToCopy": "Unable to copy to clipboard",
+    "searchPlaceholder": "Search model, provider, account, or error...",
+    "allProviders": "All Providers",
+    "allModels": "All Models"
   },
   "settings": {
     "title": "Settings",
@@ -992,7 +1008,8 @@
     "copySuccess": "Copied",
     "copySuccessDesc": "{{count}} model names copied to clipboard",
     "pageInfo": "Page {{current}} / {{total}}",
-    "loading": "Loading..."
+    "loading": "Loading...",
+    "copyModel": "Copy model name"
   },
   "modelEditor": {
     "title": "Model Management - {{name}}",
@@ -1163,7 +1180,14 @@
     "deleteAfterChat": "Chat History Cleanup",
     "deleteAfterChatHint": "Automatically delete web-side chat history after each conversation",
     "configSaved": "Session configuration saved",
-    "configSaveFailed": "Failed to save session configuration"
+    "configSaveFailed": "Failed to save session configuration",
+    "sessionMode": "Session Mode",
+    "sessionModeDesc": "Single mode reuses one session; Multi mode maintains multiple concurrent conversation sessions per account.",
+    "modeSingle": "Single Session",
+    "modeMulti": "Multi Session",
+    "sessionTimeout": "Session Timeout (minutes)",
+    "maxMessagesPerSession": "Max Messages per Session",
+    "maxSessionsPerAccount": "Max Sessions per Account"
   },
   "contextManagement": {
     "title": "Context Management",
