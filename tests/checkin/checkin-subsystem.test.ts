@@ -21,6 +21,8 @@ import {
 } from '../../src/main/checkin/adapters/index.ts'
 import {
   buildSignedMiniMaxRequest,
+  MINIMAX_DESKTOP_CHANNEL,
+  MINIMAX_DESKTOP_USER_AGENT,
   parseMiniMaxTokenCredential,
 } from '../../src/main/checkin/adapters/minimax.ts'
 import { deriveTraeDevice } from '../../src/main/checkin/adapters/trae.ts'
@@ -91,18 +93,27 @@ test('MiniMax check-in adapter signs requests and handles claim & already states
   assert.equal(signed.headers.yy.length, 32)
   assert.equal(signed.headers['x-signature'].length, 32)
   assert.equal(signed.headers['x-timestamp'], '1700000000')
+  assert.equal(signed.headers['User-Agent'], MINIMAX_DESKTOP_USER_AGENT)
+  assert.match(signed.headers['User-Agent'], /^MiniMaxAgent Mozilla\/5\.0 .*AppleWebKit\/537\.36 .*Chrome\/.* Safari\/537\.36$/)
+  assert.equal(signed.headers['x-mavis-desktop-channel'], MINIMAX_DESKTOP_CHANNEL)
 
-  const calls: string[] = []
+  const calls: Array<{ url: string; headers: Record<string, string> }> = []
+  let statusCalls = 0
   const account = makeAccount('minimax', { token: '123456+tok' })
   const res = await minimaxCheckinAdapter.checkin(account, {
     now: () => 1_700_000_000_000,
-    fetchImpl: async (input) => {
+    fetchImpl: async (input, init) => {
       const url = String(input)
-      calls.push(url)
+      calls.push({ url, headers: (init?.headers || {}) as Record<string, string> })
       if (url.includes('/signin/status')) {
+        statusCalls += 1
         return jsonResponse({
           base_resp: { status_code: 0 },
-          data: { days: [{ is_today: true, status: 1, day_no: 3, points: 50, bonus_points: 10 }] },
+          data: {
+            days: [
+              { is_today: true, status: statusCalls === 1 ? 2 : 3, day_no: 3, points: 50, bonus_points: 10 },
+            ],
+          },
         })
       }
       return jsonResponse({
@@ -112,10 +123,96 @@ test('MiniMax check-in adapter signs requests and handles claim & already states
     },
   })
 
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 3)
+  assert.ok(calls[0].url.includes('/signin/status'))
+  assert.ok(calls[1].url.includes('/signin/claim'))
+  assert.ok(calls[2].url.includes('/signin/status'))
+  for (const call of calls) {
+    assert.equal(call.headers['User-Agent'], MINIMAX_DESKTOP_USER_AGENT)
+    assert.equal(call.headers['x-mavis-desktop-channel'], 'desktop')
+  }
   assert.equal(res.status, 'checked-in')
   assert.equal(res.claimedAmount, 60)
   assert.equal(res.streakDays, 3)
+})
+
+test('MiniMax check-in adapter rejects synthetic fake-success and invalid claim_result', async () => {
+  const account = makeAccount('minimax', { token: '123456+tok' })
+
+  // Case 1: claim returns claim_result=1, but post-claim status stays 2 (not confirmed)
+  const fakeRes = await minimaxCheckinAdapter.checkin(account, {
+    now: () => 1_798_160_616_933,
+    fetchImpl: async (input) => {
+      const url = String(input)
+      if (url.includes('/signin/status')) {
+        return jsonResponse({
+          base_resp: { status_code: 0 },
+          data: { days: [{ is_today: true, status: 2, day_no: 3, points: 400, bonus_points: 0 }] },
+        })
+      }
+      return jsonResponse({
+        base_resp: { status_code: 0 },
+        data: {
+          claim_result: 1,
+          day_no: 3,
+          points: 400,
+          claim_id: '1798160616933307521',
+          expire_at_ms: 1_800_752_616_933,
+        },
+      })
+    },
+  })
+  assert.equal(fakeRes.status, 'failed')
+  assert.match(fakeRes.error || '', /not confirmed/i)
+
+  // Case 2: claim returns unexpected claim_result
+  let statusCount = 0
+  const rejectedRes = await minimaxCheckinAdapter.checkin(account, {
+    now: () => 1_798_160_616_933,
+    fetchImpl: async (input) => {
+      const url = String(input)
+      if (url.includes('/signin/status')) {
+        statusCount += 1
+        return jsonResponse({
+          base_resp: { status_code: 0 },
+          data: { days: [{ is_today: true, status: 2, day_no: 3, points: 400, bonus_points: 0 }] },
+        })
+      }
+      return jsonResponse({
+        base_resp: { status_code: 0 },
+        data: { claim_result: 0, day_no: 3, points: 0 },
+      })
+    },
+  })
+  assert.equal(statusCount, 1)
+  assert.equal(rejectedRes.status, 'failed')
+  assert.match(rejectedRes.error || '', /claim_result=0/)
+
+  // Case 3: claim_result=2 confirmed by post-claim status=3 -> already
+  let alreadyStatusCount = 0
+  const alreadyRes = await minimaxCheckinAdapter.checkin(account, {
+    now: () => 1_798_160_616_933,
+    fetchImpl: async (input) => {
+      const url = String(input)
+      if (url.includes('/signin/status')) {
+        alreadyStatusCount += 1
+        return jsonResponse({
+          base_resp: { status_code: 0 },
+          data: {
+            days: [
+              { is_today: true, status: alreadyStatusCount === 1 ? 2 : 3, day_no: 3, points: 400, bonus_points: 0 },
+            ],
+          },
+        })
+      }
+      return jsonResponse({
+        base_resp: { status_code: 0 },
+        data: { claim_result: 2, day_no: 3, points: 400 },
+      })
+    },
+  })
+  assert.equal(alreadyStatusCount, 2)
+  assert.equal(alreadyRes.status, 'already')
 })
 
 test('WorkBuddy check-in adapter refreshes expired JWT and persists rotated credentials', async () => {

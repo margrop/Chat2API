@@ -17,6 +17,12 @@ import {
 
 const MINIMAX_SIGN_SECRET = 'I*7Cf%WZ#S&%1RlZJ&C2'
 
+// MiniMax silently returns a synthetic fake-success response for /signin/claim
+// when User-Agent is not a full desktop Electron/browser string.
+export const MINIMAX_DESKTOP_USER_AGENT =
+  'MiniMaxAgent Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) MiniMax/3.1.27 Chrome/148.0.7778.280 Safari/537.36'
+export const MINIMAX_DESKTOP_CHANNEL = 'desktop'
+
 const MINIMAX_ORIGINS = {
   cn: 'https://agent.minimax.cn',
   global: 'https://agent.minimax.io',
@@ -116,7 +122,8 @@ export function buildSignedMiniMaxRequest(
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
-      'User-Agent': 'MiniMaxCode',
+      'User-Agent': MINIMAX_DESKTOP_USER_AGENT,
+      'x-mavis-desktop-channel': MINIMAX_DESKTOP_CHANNEL,
       Authorization: `Bearer ${options.accessToken}`,
       yy,
       'x-timestamp': String(ts),
@@ -124,6 +131,48 @@ export function buildSignedMiniMaxRequest(
     },
     body: json,
   }
+}
+
+type MiniMaxStatusResult =
+  | { ok: true; today: any | undefined }
+  | { ok: false; error: string }
+
+async function fetchMiniMaxCheckinStatus(
+  flavor: 'cn' | 'global',
+  accessToken: string,
+  userId: string,
+  nowMs: number,
+  ctx?: CheckinAdapterContext
+): Promise<MiniMaxStatusResult> {
+  const statusReq = buildSignedMiniMaxRequest(flavor, '/minimax-cloud/api/v1/signin/status', {
+    accessToken,
+    userId,
+    nowMs,
+  })
+  const statusRes = await fetchWithTimeout(
+    statusReq.url,
+    { method: 'GET', headers: statusReq.headers },
+    ctx
+  )
+
+  if (statusRes.status === 401 || statusRes.status === 403) {
+    return { ok: false, error: `MiniMax authentication failed (HTTP ${statusRes.status})` }
+  }
+  if (!statusRes.ok) {
+    return { ok: false, error: `MiniMax status check failed: HTTP ${statusRes.status}` }
+  }
+
+  const statusData = (await statusRes.json().catch(() => null)) as any
+  if (!statusData || statusData.base_resp?.status_code !== 0) {
+    return {
+      ok: false,
+      error: `MiniMax status error: ${statusData?.base_resp?.status_msg || 'unknown error'}`,
+    }
+  }
+
+  const days: any[] = Array.isArray(statusData.data?.days) ? statusData.data.days : []
+  const today = days.find((d) => d?.is_today)
+  return { ok: true, today }
 }
 
 export const minimaxCheckinAdapter: CheckinAdapter = {
@@ -143,36 +192,14 @@ export const minimaxCheckinAdapter: CheckinAdapter = {
     const nowMs = ctx?.now ? ctx.now() : Date.now()
     try {
       // 1. Query check-in status first (never blind-fire claim)
-      const statusReq = buildSignedMiniMaxRequest(flavor, '/minimax-cloud/api/v1/signin/status', {
-        accessToken,
-        userId,
-        nowMs,
-      })
-      const statusRes = await fetchWithTimeout(
-        statusReq.url,
-        { method: 'GET', headers: statusReq.headers },
-        ctx
-      )
-
-      if (statusRes.status === 401 || statusRes.status === 403) {
-        return { status: 'failed', error: `MiniMax authentication failed (HTTP ${statusRes.status})` }
-      }
-      if (!statusRes.ok) {
-        return { status: 'failed', error: `MiniMax status check failed: HTTP ${statusRes.status}` }
+      const initialStatus = await fetchMiniMaxCheckinStatus(flavor, accessToken, userId, nowMs, ctx)
+      if (!initialStatus.ok) {
+        return { status: 'failed', error: initialStatus.error }
       }
 
-      const statusData = (await statusRes.json().catch(() => null)) as any
-      if (!statusData || statusData.base_resp?.status_code !== 0) {
-        return {
-          status: 'failed',
-          error: `MiniMax status error: ${statusData?.base_resp?.status_msg || 'unknown error'}`,
-        }
-      }
+      const today = initialStatus.today
 
-      const days: any[] = Array.isArray(statusData.data?.days) ? statusData.data.days : []
-      const today = days.find((d) => d?.is_today)
-
-      // status: 3 = already claimed, 1 = claimable
+      // status: 3 = already claimed, 1/2 = claimable/pending
       if (today && today.status === 3) {
         const pts = (Number(today.points) || 0) + (Number(today.bonus_points) || 0)
         return {
@@ -213,10 +240,39 @@ export const minimaxCheckinAdapter: CheckinAdapter = {
       }
 
       const cdata = claimData.data || {}
+      // claim_result: 1 = claimed now, 2 = already claimed today
+      if (cdata.claim_result !== 1 && cdata.claim_result !== 2) {
+        return {
+          status: 'failed',
+          error: `MiniMax claim rejected (claim_result=${String(cdata.claim_result ?? 'unknown')})`,
+        }
+      }
+
+      // 3. Re-verify server status to guard against silent synthetic fake-success responses
+      const verifiedStatus = await fetchMiniMaxCheckinStatus(
+        flavor,
+        accessToken,
+        userId,
+        ctx?.now ? ctx.now() : Date.now(),
+        ctx
+      )
+      if (!verifiedStatus.ok) {
+        return {
+          status: 'failed',
+          error: `MiniMax check-in verification failed: ${verifiedStatus.error}`,
+        }
+      }
+      if (!verifiedStatus.today || verifiedStatus.today.status !== 3) {
+        return {
+          status: 'failed',
+          error: 'MiniMax check-in was not confirmed by server status',
+        }
+      }
+
       const pts =
         Number(cdata.points) ||
         (today ? (Number(today.points) || 0) + (Number(today.bonus_points) || 0) : 0)
-      const streakDays = Number(cdata.day_no || today?.day_no) || 1
+      const streakDays = Number(cdata.day_no || verifiedStatus.today?.day_no || today?.day_no) || 1
 
       if (cdata.claim_result === 2) {
         return {
