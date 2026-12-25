@@ -53,6 +53,7 @@ export function ProxyConfigForm({ onConfigChange }: ProxyConfigFormProps) {
   const [isRestarting, setIsRestarting] = useState(false)
 
   useEffect(() => {
+    if (hasChanges) return
     const newFormData = {
       port: proxyConfig.port.toString(),
       host: proxyConfig.host,
@@ -61,7 +62,7 @@ export function ProxyConfigForm({ onConfigChange }: ProxyConfigFormProps) {
     }
     setFormData(newFormData)
     initialConfigRef.current = newFormData
-  }, [])
+  }, [proxyConfig.port, proxyConfig.host, proxyConfig.enableCors, proxyConfig.corsOrigin, hasChanges])
 
   const validatePort = (value: string): string | undefined => {
     const port = parseInt(value, 10)
@@ -182,6 +183,8 @@ export function ProxyConfigForm({ onConfigChange }: ProxyConfigFormProps) {
     const success = await saveAppConfig({
       proxyPort: newConfig.port,
       proxyHost: newConfig.host,
+      enableCors: newConfig.enableCors,
+      corsOrigin: newConfig.corsOrigin,
     })
 
     if (success) {

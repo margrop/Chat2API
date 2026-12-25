@@ -36,6 +36,7 @@ export function DataManagement() {
   const [isImporting, setIsImporting] = useState(false)
   const [isClearing, setIsClearing] = useState(false)
   const [isResetting, setIsResetting] = useState(false)
+  const [isResetDialogOpen, setIsResetDialogOpen] = useState(false)
 
   const requestLogConfig = config?.requestLogConfig ?? {
     enabled: true,
@@ -59,9 +60,16 @@ export function DataManagement() {
   const handleExportConfig = async () => {
     setIsExporting(true)
     try {
+      const appVersion = (await window.electronAPI?.app?.getVersion?.()) || 'unknown'
+      const backendConfig = (await window.electronAPI?.config?.get?.()) || null
+      // Strip raw API keys from exported config to prevent accidental secret leaks
+      const safeAppConfig = backendConfig
+        ? { ...backendConfig, apiKeys: undefined }
+        : undefined
       const config = {
-        version: '1.1.2',
+        version: appVersion,
         exportedAt: new Date().toISOString(),
+        appConfig: safeAppConfig,
         settings: localStorage.getItem('quota2api-settings'),
       }
       const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' })
@@ -95,17 +103,33 @@ export function DataManagement() {
     setIsImporting(true)
     try {
       const text = await file.text()
-      const config = JSON.parse(text)
-      if (config.settings) {
-        localStorage.setItem('quota2api-settings', config.settings)
+      const imported = JSON.parse(text)
+      const hasSettings = typeof imported?.settings === 'string' && imported.settings.trim().length > 0
+      const hasAppConfig = imported?.appConfig && typeof imported.appConfig === 'object' && !Array.isArray(imported.appConfig)
+
+      if (!hasSettings && !hasAppConfig) {
         toast({
-          title: t('common.success'),
-          description: t('settings.importSuccess'),
+          title: t('common.error'),
+          description: t('settings.importFailed'),
+          variant: 'destructive',
         })
-        setTimeout(() => {
-          window.location.reload()
-        }, 1500)
+        return
       }
+
+      if (hasAppConfig && window.electronAPI?.config?.update) {
+        const { apiKeys: _ignoredKeys, ...safeImportedConfig } = imported.appConfig
+        await window.electronAPI.config.update(safeImportedConfig)
+      }
+      if (hasSettings) {
+        localStorage.setItem('quota2api-settings', imported.settings)
+      }
+      toast({
+        title: t('common.success'),
+        description: t('settings.importSuccess'),
+      })
+      setTimeout(() => {
+        window.location.reload()
+      }, 1500)
     } catch {
       toast({
         title: t('common.error'),
@@ -366,7 +390,7 @@ export function DataManagement() {
               <Trash2 className="h-4 w-4" />
               {isClearing ? t('settings.clearing') : t('settings.clearCache')}
             </Button>
-            <Dialog>
+            <Dialog open={isResetDialogOpen} onOpenChange={setIsResetDialogOpen}>
               <DialogTrigger asChild>
                 <Button variant="destructive" className="flex items-center gap-2">
                   <RotateCcw className="h-4 w-4" />
@@ -381,7 +405,7 @@ export function DataManagement() {
                   </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
-                  <Button variant="outline" onClick={() => {}}>
+                  <Button variant="outline" onClick={() => setIsResetDialogOpen(false)}>
                     {t('common.cancel')}
                   </Button>
                   <Button

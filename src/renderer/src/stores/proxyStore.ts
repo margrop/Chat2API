@@ -167,9 +167,16 @@ export const useProxyStore = create<ProxyState>((set, get) => ({
       set({ isLoading: true })
       const config = await window.electronAPI.config.get()
       if (config) {
+        const hydratedWeights: AccountWeight[] = config.accountWeights
+          ? Object.entries(config.accountWeights).map(([accountId, weight]) => ({
+              accountId,
+              weight: Number(weight) || 100,
+            }))
+          : get().accountWeights
         set({
           appConfig: config,
           loadBalanceStrategy: config.loadBalanceStrategy,
+          accountWeights: hydratedWeights,
           modelMappings: Object.values(config.modelMappings || {}),
           proxyConfig: {
             ...DEFAULT_PROXY_CONFIG,
@@ -177,6 +184,8 @@ export const useProxyStore = create<ProxyState>((set, get) => ({
             host: config.proxyHost || '127.0.0.1',
             timeout: config.requestTimeout,
             retryCount: config.retryCount,
+            enableCors: config.enableCors ?? DEFAULT_PROXY_CONFIG.enableCors,
+            corsOrigin: config.corsOrigin ?? DEFAULT_PROXY_CONFIG.corsOrigin,
           },
         })
       }

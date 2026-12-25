@@ -370,6 +370,9 @@ class StoreManager {
   }
 
   private getMaxLogEntries(config: AppConfig): number {
+    if (typeof config.maxLogs === 'number' && Number.isFinite(config.maxLogs) && config.maxLogs >= 100) {
+      return Math.min(100000, Math.floor(config.maxLogs))
+    }
     return config.logRetentionDays * 1000
   }
 
