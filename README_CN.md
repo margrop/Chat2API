@@ -71,15 +71,40 @@
 
 ## 📥 安装
 
+### 命令行包管理器安装
+
+- **macOS (Homebrew)**：
+  ```bash
+  brew tap margrop/tap
+  brew install --cask quota2api
+  ```
+- **Windows (Winget)**：
+  ```powershell
+  winget install margrop.Quota2API
+  ```
+- **Windows (Scoop)**：
+  ```powershell
+  scoop bucket add margrop https://github.com/margrop/scoop-bucket
+  scoop install quota2api
+  ```
+- **Linux (Debian / Ubuntu APT)**：
+  ```bash
+  curl -fsSL https://blog.margrop.net/apt-repo/KEY.gpg | sudo gpg --dearmor -o /usr/share/keyrings/quota2api.gpg
+  echo "deb [signed-by=/usr/share/keyrings/quota2api.gpg] https://blog.margrop.net/apt-repo stable main" | sudo tee /etc/apt/sources.list.d/quota2api.list
+  sudo apt update && sudo apt install quota2api
+  ```
+
+> 维护者发布配置说明见 [docs/package-managers.md](docs/package-managers.md)。
+
 ### 下载安装
 
 从 [GitHub Releases](https://github.com/margrop/Quota2API/releases) 下载最新版本：
 
-| 平台                    | 下载文件                                                                |
-| --------------------- | ------------------------------------------------------------------- |
-| macOS (Apple Silicon) | `Quota2API-x.x.x-mac-arm64.dmg`                                     |
-| Windows               | `Quota2API-x.x.x-x64-setup.exe` 或 `Quota2API-x.x.x-x64-portable.exe` |
-| Linux                 | `Quota2API-x.x.x-x64/arm64.AppImage`、`.deb`（`x64`）或 `.tar.gz`（`x64`） |
+| 平台                    | 下载文件                                                                     |
+| --------------------- | ------------------------------------------------------------------------ |
+| macOS (Apple Silicon / Intel) | `Quota2API-x.x.x-mac-arm64.dmg` 或 `Quota2API-x.x.x-mac-x64.dmg`         |
+| Windows               | `Quota2API-x.x.x-x64-setup.exe` 或 `Quota2API-x.x.x-x64-portable.exe`     |
+| Linux                 | `Quota2API-x.x.x-x64/arm64.AppImage`、`.deb`（`x64`/`arm64`）或 `.tar.gz`（`x64`） |
 
 ### 从源码构建
 

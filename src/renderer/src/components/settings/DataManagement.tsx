@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useSettingsStore, LogLevel } from '@/stores/settingsStore'
 import { useToast } from '@/hooks/use-toast'
-import { Database, Download, Upload, Trash2, RotateCcw, AlertTriangle } from 'lucide-react'
+import { Database, Download, Upload, Trash2, RotateCcw, AlertTriangle, ArrowRightLeft } from 'lucide-react'
+import { Chat2ApiMigrationDialog } from '@/components/migration/Chat2ApiMigrationDialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -37,6 +38,7 @@ export function DataManagement() {
   const [isClearing, setIsClearing] = useState(false)
   const [isResetting, setIsResetting] = useState(false)
   const [isResetDialogOpen, setIsResetDialogOpen] = useState(false)
+  const [isMigrationDialogOpen, setIsMigrationDialogOpen] = useState(false)
 
   const requestLogConfig = config?.requestLogConfig ?? {
     enabled: true,
@@ -367,7 +369,19 @@ export function DataManagement() {
                 {isImporting ? t('settings.importing') : t('settings.importConfig')}
               </Button>
             </div>
+            <Button
+              variant="outline"
+              onClick={() => setIsMigrationDialogOpen(true)}
+              className="flex items-center gap-2"
+            >
+              <ArrowRightLeft className="h-4 w-4" />
+              {t('migration.settingsButton')}
+            </Button>
           </div>
+          <Chat2ApiMigrationDialog
+            open={isMigrationDialogOpen}
+            onOpenChange={setIsMigrationDialogOpen}
+          />
         </CardContent>
       </Card>
 

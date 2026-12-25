@@ -592,3 +592,65 @@ export interface EffectiveModel {
   actualModelId: string
   isCustom: boolean
 }
+
+export type LegacyChat2ApiFormat =
+  | 'plaintext'
+  | 'c2a-enc-v1'
+  | 'c2a-enc-v2'
+  | 'electron-store'
+  | 'unknown'
+
+export interface LegacyChat2ApiSummary {
+  providersCount: number
+  customProvidersCount: number
+  accountsCount: number
+  apiKeysCount: number
+  systemPromptsCount: number
+  hasConfig: boolean
+  hasStatistics: boolean
+  hasUserModelOverrides: boolean
+}
+
+export interface LegacyChat2ApiDetectionResult {
+  detected: boolean
+  sourceDir: string
+  dataFilePath: string
+  format: LegacyChat2ApiFormat
+  requiresEncryptionKey: boolean
+  canAutoDecrypt: boolean
+  hasCurrentData: boolean
+  summary?: LegacyChat2ApiSummary
+  warnings?: string[]
+  error?: string
+}
+
+export interface LegacyChat2ApiMigrationOptions {
+  sourceDir?: string
+  rawDataBase64?: string
+  encryptionKey?: string
+  mode?: 'merge' | 'overwrite'
+  includeAccounts?: boolean
+  includeProviders?: boolean
+  includeConfig?: boolean
+  includeSystemPrompts?: boolean
+  includeStatistics?: boolean
+  includeUserModelOverrides?: boolean
+}
+
+export interface LegacyChat2ApiMigrationResult {
+  success: boolean
+  sourceDir?: string
+  mode: 'merge' | 'overwrite'
+  imported: {
+    accountsAdded: number
+    accountsSkipped: number
+    customProvidersAdded: number
+    customProvidersUpdated: number
+    systemPromptsAdded: number
+    configApplied: boolean
+    statisticsApplied: boolean
+    userModelOverridesApplied: boolean
+  }
+  warnings: string[]
+  error?: string
+}

@@ -29,6 +29,9 @@ import type {
   ActiveModelCooldown,
   BatchAccountImportResult,
   ClearInvalidAccountsResult,
+  LegacyChat2ApiDetectionResult,
+  LegacyChat2ApiMigrationOptions,
+  LegacyChat2ApiMigrationResult,
 } from './types'
 
 export interface BridgeTransport {
@@ -575,6 +578,19 @@ export function createBridgeAPI(transport: BridgeTransport) {
     quitApp: (): void => send('tray:quit-app'),
   }
 
+  const migrationAPI = {
+    detectChat2Api: (options?: {
+      sourceDir?: string
+      rawDataBase64?: string
+      encryptionKey?: string
+    }): Promise<LegacyChat2ApiDetectionResult> =>
+      invoke(IpcChannels.MIGRATION_DETECT_CHAT2API, options),
+    runChat2Api: (
+      options?: LegacyChat2ApiMigrationOptions
+    ): Promise<LegacyChat2ApiMigrationResult> =>
+      invoke(IpcChannels.MIGRATION_RUN_CHAT2API, options),
+  }
+
   return {
     isWeb: Boolean(transport.isWeb),
     proxy: proxyAPI,
@@ -594,6 +610,7 @@ export function createBridgeAPI(transport: BridgeTransport) {
     toolCalling: toolCallingAPI,
     checkin: checkinAPI,
     healthCheck: healthCheckAPI,
+    migration: migrationAPI,
     tray: trayAPI,
     on,
     send,

@@ -71,15 +71,40 @@ Provider adaptation notes and manual model-addition guides are in [docs/provider
 
 ## 📥 Installation
 
+### Package Managers
+
+- **macOS (Homebrew)**:
+  ```bash
+  brew tap margrop/tap
+  brew install --cask quota2api
+  ```
+- **Windows (Winget)**:
+  ```powershell
+  winget install margrop.Quota2API
+  ```
+- **Windows (Scoop)**:
+  ```powershell
+  scoop bucket add margrop https://github.com/margrop/scoop-bucket
+  scoop install quota2api
+  ```
+- **Linux (Debian / Ubuntu APT)**:
+  ```bash
+  curl -fsSL https://blog.margrop.net/apt-repo/KEY.gpg | sudo gpg --dearmor -o /usr/share/keyrings/quota2api.gpg
+  echo "deb [signed-by=/usr/share/keyrings/quota2api.gpg] https://blog.margrop.net/apt-repo stable main" | sudo tee /etc/apt/sources.list.d/quota2api.list
+  sudo apt update && sudo apt install quota2api
+  ```
+
+> Maintainer setup guide: [docs/package-managers.md](docs/package-managers.md).
+
 ### Download
 
 Download the latest release from [GitHub Releases](https://github.com/margrop/Quota2API/releases):
 
-| Platform              | Download                                                            |
-| --------------------- | ------------------------------------------------------------------- |
-| macOS (Apple Silicon) | `Quota2API-x.x.x-mac-arm64.dmg`                                     |
-| Windows               | `Quota2API-x.x.x-x64-setup.exe` or `Quota2API-x.x.x-x64-portable.exe` |
-| Linux                 | `Quota2API-x.x.x-x64/arm64.AppImage`, `.deb` (`x64`), or `.tar.gz` (`x64`) |
+| Platform                      | Download                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------- |
+| macOS (Apple Silicon / Intel) | `Quota2API-x.x.x-mac-arm64.dmg` or `Quota2API-x.x.x-mac-x64.dmg`              |
+| Windows                       | `Quota2API-x.x.x-x64-setup.exe` or `Quota2API-x.x.x-x64-portable.exe`         |
+| Linux                         | `Quota2API-x.x.x-x64/arm64.AppImage`, `.deb` (`x64`/`arm64`), or `.tar.gz` (`x64`) |
 
 ### Build from Source
 

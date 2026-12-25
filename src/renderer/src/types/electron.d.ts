@@ -566,6 +566,23 @@ interface ToolCallingAPI {
   runSmoke: (input: { clientAdapterId: string }) => Promise<{ success: boolean; data?: unknown; error?: { message?: string } }>
 }
 
+import type {
+  LegacyChat2ApiDetectionResult,
+  LegacyChat2ApiMigrationOptions,
+  LegacyChat2ApiMigrationResult,
+} from '../../../shared/types'
+
+interface MigrationAPI {
+  detectChat2Api: (options?: {
+    sourceDir?: string
+    rawDataBase64?: string
+    encryptionKey?: string
+  }) => Promise<LegacyChat2ApiDetectionResult>
+  runChat2Api: (
+    options?: LegacyChat2ApiMigrationOptions
+  ) => Promise<LegacyChat2ApiMigrationResult>
+}
+
 interface ElectronAPI {
   isWeb?: boolean
   proxy: ProxyAPI
@@ -585,6 +602,7 @@ interface ElectronAPI {
   toolCalling: ToolCallingAPI
   checkin: CheckinAPI
   healthCheck: HealthCheckAPI
+  migration: MigrationAPI
   tray: TrayAPI
   on: (channel: string, callback: (...args: unknown[]) => void) => () => void
   send: (channel: string, ...args: unknown[]) => void

@@ -1,0 +1,349 @@
+name: Publish Package Managers
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v1.7.0)'
+        required: true
+        type: string
+      homebrew:
+        description: 'Publish to Homebrew Tap (margrop/homebrew-tap)'
+        type: boolean
+        default: true
+      scoop:
+        description: 'Publish to Scoop Bucket (margrop/scoop-bucket)'
+        type: boolean
+        default: true
+      winget:
+        description: 'Submit PR to Winget (microsoft/winget-pkgs)'
+        type: boolean
+        default: true
+      apt:
+        description: 'Publish to APT Repo (margrop/apt-repo)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve Release Target
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      should_run: ${{ steps.meta.outputs.should_run }}
+      run_homebrew: ${{ steps.meta.outputs.run_homebrew }}
+      run_scoop: ${{ steps.meta.outputs.run_scoop }}
+      run_winget: ${{ steps.meta.outputs.run_winget }}
+      run_apt: ${{ steps.meta.outputs.run_apt }}
+    steps:
+      - name: Resolve tag and flags
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+            SHOULD_RUN="true"
+            echo "run_homebrew=${{ inputs.homebrew }}" >> "$GITHUB_OUTPUT"
+            echo "run_scoop=${{ inputs.scoop }}" >> "$GITHUB_OUTPUT"
+            echo "run_winget=${{ inputs.winget }}" >> "$GITHUB_OUTPUT"
+            echo "run_apt=${{ inputs.apt }}" >> "$GITHUB_OUTPUT"
+          else
+            TAG="${{ github.event.release.tag_name }}"
+            IS_PRERELEASE="${{ github.event.release.prerelease }}"
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              echo "::notice::Skipping package manager publishing for prerelease $TAG (use workflow_dispatch to override)"
+              SHOULD_RUN="false"
+            else
+              SHOULD_RUN="true"
+            fi
+            echo "run_homebrew=true" >> "$GITHUB_OUTPUT"
+            echo "run_scoop=true" >> "$GITHUB_OUTPUT"
+            echo "run_winget=true" >> "$GITHUB_OUTPUT"
+            echo "run_apt=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "should_run=$SHOULD_RUN" >> "$GITHUB_OUTPUT"
+
+  homebrew:
+    name: Homebrew Cask (macOS)
+    needs: resolve
+    if: needs.resolve.outputs.should_run == 'true' && needs.resolve.outputs.run_homebrew == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      TAP_REPO: margrop/homebrew-tap
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN || secrets.PKG_MANAGERS_TOKEN }}
+      TAG: ${{ needs.resolve.outputs.tag }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - name: Check token
+        id: check
+        shell: bash
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN / PKG_MANAGERS_TOKEN 未配置，跳过 Homebrew Tap 发布"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.skip != 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.skip != 'true'
+        with:
+          node-version: '20'
+
+      - name: Download macOS DMG assets and compute SHA256
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/dmg"
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "Quota2API-${VERSION}-mac-arm64.dmg" \
+            --pattern "Quota2API-${VERSION}-mac-x64.dmg" \
+            --dir "$RUNNER_TEMP/dmg"
+          SHA_ARM64="$(sha256sum "$RUNNER_TEMP/dmg/Quota2API-${VERSION}-mac-arm64.dmg" | awk '{print $1}')"
+          SHA_X64="$(sha256sum "$RUNNER_TEMP/dmg/Quota2API-${VERSION}-mac-x64.dmg" | awk '{print $1}')"
+          echo "SHA_ARM64=$SHA_ARM64" >> "$GITHUB_ENV"
+          echo "SHA_X64=$SHA_X64" >> "$GITHUB_ENV"
+
+      - name: Update Homebrew Tap repository
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
+        run: |
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" "$RUNNER_TEMP/tap"
+          node scripts/package/pkg-managers.mjs homebrew \
+            --version "$VERSION" \
+            --sha256-arm64 "$SHA_ARM64" \
+            --sha256-x64 "$SHA_X64" \
+            --repo "$GITHUB_REPOSITORY" \
+            --out "$RUNNER_TEMP/tap/Casks/quota2api.rb"
+
+          cd "$RUNNER_TEMP/tap"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/quota2api.rb
+          if git diff --cached --quiet; then
+            echo "No changes to Casks/quota2api.rb"
+          else
+            git commit -m "quota2api ${VERSION}"
+            git push origin HEAD
+          fi
+
+  scoop:
+    name: Scoop Bucket (Windows)
+    needs: resolve
+    if: needs.resolve.outputs.should_run == 'true' && needs.resolve.outputs.run_scoop == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      BUCKET_REPO: margrop/scoop-bucket
+      BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN || secrets.PKG_MANAGERS_TOKEN }}
+      TAG: ${{ needs.resolve.outputs.tag }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - name: Check token
+        id: check
+        shell: bash
+        run: |
+          if [ -z "$BUCKET_TOKEN" ]; then
+            echo "::warning::SCOOP_BUCKET_TOKEN / PKG_MANAGERS_TOKEN 未配置，跳过 Scoop Bucket 发布"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.skip != 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.skip != 'true'
+        with:
+          node-version: '20'
+
+      - name: Download Windows portable asset and compute SHA256
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/scoop-dl"
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "Quota2API-${VERSION}-x64-portable.exe" \
+            --dir "$RUNNER_TEMP/scoop-dl"
+          SHA_X64="$(sha256sum "$RUNNER_TEMP/scoop-dl/Quota2API-${VERSION}-x64-portable.exe" | awk '{print $1}')"
+          echo "SHA_X64=$SHA_X64" >> "$GITHUB_ENV"
+
+      - name: Update Scoop Bucket repository
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
+        run: |
+          git clone "https://x-access-token:${BUCKET_TOKEN}@github.com/${BUCKET_REPO}.git" "$RUNNER_TEMP/bucket"
+          node scripts/package/pkg-managers.mjs scoop \
+            --version "$VERSION" \
+            --sha256-x64 "$SHA_X64" \
+            --repo "$GITHUB_REPOSITORY" \
+            --out "$RUNNER_TEMP/bucket/bucket/quota2api.json"
+
+          cd "$RUNNER_TEMP/bucket"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket/quota2api.json
+          if git diff --cached --quiet; then
+            echo "No changes to bucket/quota2api.json"
+          else
+            git commit -m "quota2api: Update to version ${VERSION}"
+            git push origin HEAD
+          fi
+
+  winget:
+    name: Winget (Windows)
+    needs: resolve
+    if: needs.resolve.outputs.should_run == 'true' && needs.resolve.outputs.run_winget == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN || secrets.PKG_MANAGERS_TOKEN }}
+      TAG: ${{ needs.resolve.outputs.tag }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Generate Winget manifests artifact (for initial or manual submission)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/winget-dl" "$RUNNER_TEMP/winget-manifests"
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "Quota2API-${VERSION}-x64-setup.exe" \
+            --dir "$RUNNER_TEMP/winget-dl"
+          SHA_X64="$(sha256sum "$RUNNER_TEMP/winget-dl/Quota2API-${VERSION}-x64-setup.exe" | awk '{print $1}')"
+          node scripts/package/pkg-managers.mjs winget \
+            --version "$VERSION" \
+            --sha256-x64 "$SHA_X64" \
+            --repo "$GITHUB_REPOSITORY" \
+            --out-dir "$RUNNER_TEMP/winget-manifests"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winget-manifests-${{ needs.resolve.outputs.version }}
+          path: ${{ runner.temp }}/winget-manifests/*.yaml
+
+      - name: Check Winget token
+        id: check
+        shell: bash
+        run: |
+          if [ -z "$WINGET_TOKEN" ]; then
+            echo "::warning::WINGET_GITHUB_TOKEN / PKG_MANAGERS_TOKEN 未配置，跳过自动提交 Winget PR（可下载生成的 winget-manifests artifact 手动提交）"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Submit PR to microsoft/winget-pkgs
+        if: steps.check.outputs.skip != 'true'
+        uses: vedantmgoyal9/winget-releaser@main
+        with:
+          identifier: margrop.Quota2API
+          version: ${{ needs.resolve.outputs.version }}
+          installers-regex: 'x64-setup\.exe$'
+          token: ${{ env.WINGET_TOKEN }}
+
+  apt:
+    name: APT Repository (Debian / Ubuntu)
+    needs: resolve
+    if: needs.resolve.outputs.should_run == 'true' && needs.resolve.outputs.run_apt == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      APT_REPO: margrop/apt-repo
+      APT_PAGES_URL: https://blog.margrop.net/apt-repo
+      APT_TOKEN: ${{ secrets.APT_REPO_TOKEN || secrets.PKG_MANAGERS_TOKEN }}
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      TAG: ${{ needs.resolve.outputs.tag }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - name: Check token and GPG key
+        id: check
+        shell: bash
+        run: |
+          if [ -z "$APT_TOKEN" ] || [ -z "$GPG_PRIVATE_KEY" ]; then
+            echo "::warning::APT_REPO_TOKEN / PKG_MANAGERS_TOKEN 或 GPG_PRIVATE_KEY 未配置，跳过 APT 源发布"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.skip != 'true'
+
+      - name: Install APT packaging tools
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev apt-utils gnupg
+
+      - name: Import GPG key
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
+        run: |
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          GPG_KEY_ID="$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')"
+          if [ -z "$GPG_KEY_ID" ]; then
+            echo "::error::Failed to resolve GPG signing key fingerprint"
+            exit 1
+          fi
+          echo "GPG_KEY_ID=$GPG_KEY_ID" >> "$GITHUB_ENV"
+
+      - name: Download .deb assets
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/debs"
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "Quota2API-${VERSION}-*.deb" \
+            --dir "$RUNNER_TEMP/debs"
+          ls -la "$RUNNER_TEMP/debs"
+
+      - name: Build and push APT repository
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
+        run: |
+          git clone "https://x-access-token:${APT_TOKEN}@github.com/${APT_REPO}.git" "$RUNNER_TEMP/apt-repo"
+          bash scripts/package/build-apt-repo.sh \
+            --repo-dir "$RUNNER_TEMP/apt-repo" \
+            --deb-dir "$RUNNER_TEMP/debs" \
+            --gpg-key-id "$GPG_KEY_ID" \
+            --pages-url "$APT_PAGES_URL"
+
+          cd "$RUNNER_TEMP/apt-repo"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to APT repository"
+          else
+            git commit -m "Release quota2api ${VERSION}"
+            git push origin HEAD
+          fi
