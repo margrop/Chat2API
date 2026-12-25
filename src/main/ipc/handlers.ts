@@ -3,7 +3,7 @@ import { openSafeExternalUrl } from '../utils/safeExternalUrl'
 import axios from 'axios'
 import { IpcChannels } from './channels'
 import type { IpcRuntimeTransport } from './bus'
-import { getElectronModule } from '../runtime/env'
+import { getElectronModule, isWebRuntime } from '../runtime/env'
 import { checkinManager } from '../checkin'
 import { accountHealthManager } from '../health/AccountHealthManager'
 import type { CheckinConfig, CheckinSchedulerStatus } from '../store/types'
@@ -254,33 +254,50 @@ export async function registerCoreHandlers(
     return true
   })
 
+  const ALLOWED_STORE_GET_KEYS = new Set(['config', 'logs'])
+  const ALLOWED_STORE_SET_KEYS = new Set(['config', 'logs'])
+  const ALLOWED_STORE_DELETE_KEYS = new Set(['logs'])
+
   registerHandle(IpcChannels.STORE_GET, async (key: string): Promise<unknown> => {
+    if (!ALLOWED_STORE_GET_KEYS.has(key)) {
+      throw new Error(`Disallowed store key for get: ${String(key)}`)
+    }
     if (key === 'logs') {
       return storeManager.getLogs()
     }
-    const store = storeManager.getStore()
-    return store?.get(key)
+    return storeManager.getConfig()
   })
 
   registerHandle(IpcChannels.STORE_SET, async (key: string, value: unknown): Promise<void> => {
+    if (!ALLOWED_STORE_SET_KEYS.has(key)) {
+      throw new Error(`Disallowed store key for set: ${String(key)}`)
+    }
     if (key === 'logs') {
       storeManager.replaceLogs(Array.isArray(value) ? value as LogEntry[] : [])
       return
     }
-    const store = storeManager.getStore()
-    store?.set(key as 'providers' | 'accounts' | 'config' | 'logs', value as never)
     if (key === 'config') {
-      transport.broadcast(IpcChannels.CONFIG_CHANGED, value)
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        throw new Error('Invalid config payload')
+      }
+      const updates = value as Partial<AppConfig>
+      const validation = ConfigManager.validate(updates)
+      if (!validation.valid) {
+        throw new Error(`Invalid configuration: ${validation.errors.join('; ')}`)
+      }
+      const newConfig = storeManager.updateConfig(updates)
+      if (updates.outboundProxyPool !== undefined) {
+        outboundProxyPool.configure(newConfig.outboundProxyPool)
+      }
+      transport.broadcast(IpcChannels.CONFIG_CHANGED, newConfig)
     }
   })
 
   registerHandle(IpcChannels.STORE_DELETE, async (key: string): Promise<void> => {
-    if (key === 'logs') {
-      storeManager.clearLogs()
-      return
+    if (!ALLOWED_STORE_DELETE_KEYS.has(key)) {
+      throw new Error(`Disallowed store key for delete: ${String(key)}`)
     }
-    const store = storeManager.getStore()
-    store?.delete(key as 'providers' | 'accounts' | 'config' | 'logs')
+    storeManager.clearLogs()
   })
 
   registerHandle(IpcChannels.STORE_CLEAR_ALL, async (): Promise<void> => {
@@ -573,11 +590,13 @@ export async function registerCoreHandlers(
   })
 
   registerHandle(IpcChannels.ACCOUNTS_GET_ALL, async (includeCredentials?: boolean): Promise<Account[]> => {
-    return AccountManager.getAll(includeCredentials)
+    const allowCredentials = Boolean(includeCredentials) && !isWebRuntime()
+    return AccountManager.getAll(allowCredentials)
   })
 
   registerHandle(IpcChannels.ACCOUNTS_GET_BY_ID, async (id: string, includeCredentials?: boolean): Promise<Account | null> => {
-    return storeManager.getAccountById(id, includeCredentials) || null
+    const allowCredentials = Boolean(includeCredentials) && !isWebRuntime()
+    return storeManager.getAccountById(id, allowCredentials) || null
   })
 
   registerHandle(IpcChannels.ACCOUNTS_GET_BY_PROVIDER, async (providerId: string): Promise<Account[]> => {
@@ -1089,16 +1108,32 @@ export async function registerCoreHandlers(
 
   registerHandle(IpcChannels.MANAGEMENT_API_GET_CONFIG, async (): Promise<ManagementApiConfig> => {
     const config = ConfigManager.get()
+    if (isWebRuntime()) {
+      return {
+        ...config.managementApi,
+        managementApiSecret: config.managementApi.managementApiSecret ? '***' : '',
+      }
+    }
     return config.managementApi
   })
 
   registerHandle(IpcChannels.MANAGEMENT_API_UPDATE_CONFIG, async (updates: Partial<ManagementApiConfig>): Promise<ManagementApiConfig> => {
     const config = ConfigManager.get()
     const currentManagementConfig = config.managementApi
-    const newManagementConfig = { ...currentManagementConfig, ...updates }
+    const sanitizedUpdates = { ...updates }
+    if (sanitizedUpdates.managementApiSecret === '***') {
+      delete sanitizedUpdates.managementApiSecret
+    }
+    const newManagementConfig = { ...currentManagementConfig, ...sanitizedUpdates }
     
     ConfigManager.update({ managementApi: newManagementConfig })
     
+    if (isWebRuntime()) {
+      return {
+        ...newManagementConfig,
+        managementApiSecret: newManagementConfig.managementApiSecret ? '***' : '',
+      }
+    }
     return newManagementConfig
   })
 
