@@ -81,3 +81,12 @@ export function qnapVersion(value) {
   if (compact.length <= 10) return compact
   throw new Error(`预览版版本号超过 QPKG_VER 10 字符限制：${value}`)
 }
+
+/** 飞牛OS manifest version：须满足 x.y.z[-r]，其中 x/y/z/r 为整数 */
+export function fnosVersion(value) {
+  const parsed = parseVersion(value)
+  const base = parsed.kind === 'calver'
+    ? `${parsed.year}.${Number(parsed.month)}.${Number(parsed.day)}`
+    : `${parsed.major}.${parsed.minor}.${parsed.patch}`
+  return parsed.preview === null ? base : `${base}-${parsed.preview}`
+}

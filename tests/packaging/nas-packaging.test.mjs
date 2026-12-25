@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { synologyVersion, qnapVersion } from '../../scripts/package/nas-version.mjs'
+import { fnosVersion, synologyVersion, qnapVersion } from '../../scripts/package/nas-version.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -25,6 +25,18 @@ test('qnapVersion stays within QPKG_VER 10-character limit for SemVer and CalVer
   assert.equal(qnapVersion('1.6.0-beta.2'), '1.6.0-p2')
   assert.equal(qnapVersion('2026.12.23'), '261223.999')
   assert.equal(qnapVersion('2026.12.23-5'), '261223.005')
+})
+
+test('fnosVersion formats SemVer and CalVer as x.y.z[-r] with integer revision', () => {
+  for (const input of ['1.5.3', 'v1.6.0', '1.7.0-beta.2', 'v1.7.0-rc.1', '2026.12.23', '2026.12.23-3']) {
+    assert.match(fnosVersion(input), /^\d+\.\d+\.\d+(?:-\d+)?$/)
+  }
+  assert.equal(fnosVersion('1.5.3'), '1.5.3')
+  assert.equal(fnosVersion('v1.6.0'), '1.6.0')
+  assert.equal(fnosVersion('1.7.0-beta.2'), '1.7.0-2')
+  assert.equal(fnosVersion('v1.7.0-rc.1'), '1.7.0-1')
+  assert.equal(fnosVersion('2026.12.23'), '2026.12.23')
+  assert.equal(fnosVersion('2026.12.23-3'), '2026.12.23-3')
 })
 
 test('Synology, fnOS, QNAP, and npm packaging templates and icons are consistent', () => {
