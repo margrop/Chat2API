@@ -126,11 +126,9 @@ export class SSEFormatter {
  * Stream Response Handler
  */
 export class StreamHandler {
-  private parser: SSEParser
   private formatter: SSEFormatter
 
   constructor() {
-    this.parser = new SSEParser()
     this.formatter = new SSEFormatter()
   }
 
@@ -145,7 +143,7 @@ export class StreamHandler {
   ): Transform {
     let isFirstChunk = true
     const created = Math.floor(Date.now() / 1000)
-    const parser = this.parser
+    const parser = new SSEParser()
     const formatter = this.formatter
     const transformChunk = this.transformChunk.bind(this)
 
@@ -430,9 +428,10 @@ export class StreamHandler {
       let finishReason: ChatCompletionChoice['finish_reason'] = null
       const toolCalls: ToolCall[] = []
       const created = Math.floor(Date.now() / 1000)
+      const parser = new SSEParser()
 
       stream.on('data', (chunk: Buffer) => {
-        const events = this.parser.parse(chunk.toString())
+        const events = parser.parse(chunk.toString())
 
         for (const event of events) {
           if (event.data === '[DONE]') continue

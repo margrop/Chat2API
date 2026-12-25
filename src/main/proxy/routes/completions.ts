@@ -6,12 +6,12 @@
 import Router from '@koa/router'
 import type { Context } from 'koa'
 import { loadBalancer } from '../loadbalancer'
-import { streamHandler } from '../stream'
+import { attachSSEStreamPipeline } from './streamPipeline'
 import { proxyStatusManager } from '../status'
 import { modelMapper } from '../modelMapper'
 import { storeManager } from '../../store/store'
 import { executeWithAccountFailover } from '../utils/accountFailover'
-import { createUsageTrackingStream, ensureResponseUsage } from '../utils/tokenUsage'
+import { ensureResponseUsage } from '../utils/tokenUsage'
 
 const router = new Router({ prefix: '/v1' })
 
@@ -240,31 +240,23 @@ router.post('/completions', async (ctx: Context) => {
     storeManager.recordRequestInStats(true, latency, request.model, provider.id, account.id)
 
     if (request.stream && result.stream) {
-      ctx.set('Content-Type', 'text/event-stream')
-      ctx.set('Cache-Control', 'no-cache')
-      ctx.set('Connection', 'keep-alive')
-      ctx.set('X-Accel-Buffering', 'no')
-
-      ctx.res.once('close', () => {
-        if (!ctx.res.writableEnded) {
-          const streamWithDestroy = result.stream as { destroy?: () => void }
-          streamWithDestroy.destroy?.()
-        }
-      })
-
-      const usageTrackingStream = createUsageTrackingStream({
+      attachSSEStreamPipeline({
+        ctx,
+        upstreamStream: result.stream,
         request: chatRequest,
-        model: actualModel,
+        actualModel,
         requestId,
+        skipTransform: result.skipTransform,
+        onError: (err) => {
+          console.error('[Completions] Stream error:', err.message)
+          storeManager.addLog('error', `Stream error: ${err.message}`, {
+            requestId,
+            providerId: provider.id,
+            accountId: account.id,
+            model: request.model,
+          })
+        },
       })
-      if (result.skipTransform) {
-        result.stream.pipe(usageTrackingStream)
-        ctx.body = usageTrackingStream
-      } else {
-        const transformStream = streamHandler.createTransformStream(actualModel, requestId)
-        result.stream.pipe(transformStream).pipe(usageTrackingStream)
-        ctx.body = usageTrackingStream
-      }
     } else {
       ctx.set('Content-Type', 'application/json')
       ctx.body = result.body ? ensureResponseUsage(result.body, chatRequest) : result.body
