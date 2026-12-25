@@ -1,5 +1,6 @@
 import { BrowserWindow, screen, Rectangle } from 'electron'
 import path from 'path'
+import { openSafeExternalUrl } from '../utils/safeExternalUrl'
 
 const isWindows = process.platform === 'win32'
 const isMac = process.platform === 'darwin'
@@ -35,9 +36,10 @@ export class TrayWindow {
           }),
       webPreferences: {
         preload: path.join(__dirname, '../preload/index.js'),
-        sandbox: false,
+        sandbox: true,
         nodeIntegration: false,
         contextIsolation: true,
+        webSecurity: true,
       },
     })
 
@@ -48,6 +50,21 @@ export class TrayWindow {
         hash: 'tray',
       })
     }
+
+    this.window.webContents.setWindowOpenHandler(({ url }) => {
+      void openSafeExternalUrl(url)
+      return { action: 'deny' }
+    })
+
+    this.window.webContents.on('will-navigate', (event, url) => {
+      const isDev = process.env.NODE_ENV === 'development'
+      const devUrl = process.env.ELECTRON_RENDERER_URL || 'http://localhost:5173'
+      const allowed = isDev ? url.startsWith(devUrl) : url.startsWith('file://')
+      if (!allowed) {
+        event.preventDefault()
+        void openSafeExternalUrl(url)
+      }
+    })
 
     this.window.on('blur', () => {
       if (this.isShowing) return

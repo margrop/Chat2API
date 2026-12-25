@@ -1,4 +1,5 @@
 import { storeManager } from '../store/store'
+import { validateOutboundUrlSync } from '../utils/outboundUrlValidator'
 import type { Provider, AuthType } from '../../shared/types'
 import type { CredentialField } from '../store/types'
 
@@ -43,21 +44,10 @@ export class CustomProviderManager {
 
   private static validateApiEndpoint(endpoint: string): CustomProviderValidation {
     const errors: string[] = []
-    
-    if (!endpoint || endpoint.trim().length === 0) {
-      errors.push('API endpoint cannot be empty')
+    const check = validateOutboundUrlSync(endpoint)
+    if (!check.valid && check.error) {
+      errors.push(check.error)
     }
-    
-    try {
-      new URL(endpoint)
-    } catch {
-      errors.push('Invalid API endpoint format')
-    }
-    
-    if (!endpoint.startsWith('http://') && !endpoint.startsWith('https://')) {
-      errors.push('API endpoint must start with http:// or https://')
-    }
-    
     return { valid: errors.length === 0, errors }
   }
 
@@ -80,16 +70,21 @@ export class CustomProviderManager {
     return { valid: true, errors: [] }
   }
 
-  private static validateHeaders(headers: Record<string, string>): CustomProviderValidation {
+  static validateHeaders(headers: Record<string, string>): CustomProviderValidation {
     const errors: string[] = []
     
     for (const [key, value] of Object.entries(headers)) {
       if (!key || key.trim().length === 0) {
         errors.push('Header name cannot be empty')
+        continue
       }
       
-      if (key.includes(':') || key.includes('\n')) {
+      if (key.includes(':') || /[\r\n]/.test(key)) {
         errors.push(`Header name "${key}" contains invalid characters`)
+      }
+      
+      if (typeof value === 'string' && /[\r\n]/.test(value)) {
+        errors.push(`Header value for "${key}" contains invalid CR/LF characters`)
       }
     }
     

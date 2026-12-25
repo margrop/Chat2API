@@ -5,6 +5,7 @@
 
 import type { BrowserWindow, Session } from 'electron'
 import { getElectronModule } from '../runtime/env'
+import { isSafeExternalUrl } from '../utils/safeExternalUrl'
 import { EventEmitter } from 'events'
 import { ProviderType } from './types'
 import { TokenExtractionConfig, getTokenExtractionConfig } from './tokenExtractionConfig'
@@ -61,10 +62,49 @@ export function decodeJwtPayload(token: string): Record<string, unknown> | null 
 export function matchesUrlPattern(url: string, pattern?: string): boolean {
   if (!pattern) return true
   if (!url) return false
-  const escaped = pattern
-    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*/g, '.*')
-  return new RegExp(`^${escaped}$`, 'i').test(url)
+  const target = url.toLowerCase()
+  const normalizedPattern = pattern.toLowerCase().replace(/\*+/g, '*')
+  if (normalizedPattern === '*') return true
+  const parts = normalizedPattern.split('*')
+  const startsWithWildcard = normalizedPattern.startsWith('*')
+  const endsWithWildcard = normalizedPattern.endsWith('*')
+  let pos = 0
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]
+    if (!part) continue
+    if (i === 0 && !startsWithWildcard) {
+      if (!target.startsWith(part)) return false
+      pos = part.length
+    } else if (i === parts.length - 1 && !endsWithWildcard) {
+      if (target.length - part.length < pos || !target.endsWith(part)) return false
+      pos = target.length
+    } else {
+      const found = target.indexOf(part, pos)
+      if (found === -1) return false
+      pos = found + part.length
+    }
+  }
+  return true
+}
+
+function isAllowedLoginNavigationUrl(rawUrl: string): boolean {
+  if (rawUrl === 'about:blank') return true
+  return isSafeExternalUrl(rawUrl)
+}
+
+function extractHeaderTokenValue(headerValue: string, extractPattern?: string): string | null {
+  const bounded = headerValue.slice(0, 8192).trim()
+  if (!extractPattern) {
+    return bounded.startsWith('Bearer ') ? bounded.substring(7).trim() : (bounded || null)
+  }
+  if (extractPattern === '^Bearer\\s+(.+)$') {
+    if (/^bearer\s+/i.test(bounded)) {
+      const stripped = bounded.replace(/^bearer\s+/i, '').trim()
+      return stripped || null
+    }
+    return null
+  }
+  return bounded || null
 }
 
 /**
@@ -180,7 +220,7 @@ export class InAppLoginManager extends EventEmitter {
   private createLoginWindow(): void {
     if (!this.config) return
 
-    const partition = `persist:oauth-${Date.now()}`
+    const partition = `oauth-${Date.now()}`
     this.loginSession = getElectronModule()!.session.fromPartition(partition)
 
     if (this.options?.proxyMode === 'none') {
@@ -209,9 +249,33 @@ export class InAppLoginManager extends EventEmitter {
       event.preventDefault()
     })
 
+    this.loginWindow.webContents.setWindowOpenHandler(({ url }) => {
+      if (!isAllowedLoginNavigationUrl(url)) {
+        return { action: 'deny' }
+      }
+      return { action: 'allow' }
+    })
+
+    this.loginWindow.webContents.on('will-navigate', (event, url) => {
+      if (!isAllowedLoginNavigationUrl(url)) {
+        event.preventDefault()
+      }
+    })
+
     // Track any OAuth popup child windows (e.g. WeChat/Google login) so they are closed on completion
     this.loginWindow.webContents.on('did-create-window', (childWin) => {
       this.childWindows.add(childWin)
+      childWin.webContents.setWindowOpenHandler(({ url }) => {
+        if (!isAllowedLoginNavigationUrl(url)) {
+          return { action: 'deny' }
+        }
+        return { action: 'allow' }
+      })
+      childWin.webContents.on('will-navigate', (event, url) => {
+        if (!isAllowedLoginNavigationUrl(url)) {
+          event.preventDefault()
+        }
+      })
       childWin.once('closed', () => {
         this.childWindows.delete(childWin)
       })
@@ -317,17 +381,9 @@ export class InAppLoginManager extends EventEmitter {
         const headerValue = headerMatch?.[1]
         if (!headerValue) continue
 
-        let token = headerValue
-        if (source.extractPattern) {
-          const match = headerValue.match(new RegExp(source.extractPattern))
-          if (match && match[1]) {
-            token = match[1]
-          } else {
-            continue
-          }
-        } else if (headerValue.startsWith('Bearer ')) {
-          token = headerValue.substring(7)
-        }
+        const extracted = extractHeaderTokenValue(headerValue, source.extractPattern)
+        if (!extracted) continue
+        const token = extracted
         if (this.isValidToken(token)) {
           this.emit('tokenFound', { key: source.key, value: token })
         }
@@ -689,6 +745,9 @@ export class InAppLoginManager extends EventEmitter {
         this.loginSession.webRequest.onBeforeSendHeaders(null)
         this.loginSession.webRequest.onHeadersReceived(null)
         this.loginSession.cookies.removeAllListeners()
+        if (typeof this.loginSession.clearStorageData === 'function') {
+          void this.loginSession.clearStorageData().catch(() => {})
+        }
       } catch (error) {
         console.error('[InAppLogin] Error cleaning up session:', error)
       }

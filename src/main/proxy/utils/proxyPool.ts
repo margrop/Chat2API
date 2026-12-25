@@ -10,6 +10,7 @@ import net from 'net'
 import tls from 'tls'
 import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios'
 import { maskProxyUrl } from '../../utils/configMasking'
+import { validateOutboundUrlSync } from '../../utils/outboundUrlValidator'
 
 export type ProxyPoolStrategy = 'round-robin' | 'random'
 
@@ -30,7 +31,10 @@ export const DEFAULT_OUTBOUND_PROXY_POOL_CONFIG: OutboundProxyPoolConfig = {
 
 const ALLOWED_PROXY_PROTOCOLS = new Set(['http:', 'https:', 'socks5:', 'socks5h:'])
 
-export function parseProxyUrlList(raw: string | string[] | undefined): string[] {
+export function parseProxyUrlList(
+  raw: string | string[] | undefined,
+  options?: { allowPrivateNetwork?: boolean },
+): string[] {
   if (!raw) return []
   const items = Array.isArray(raw) ? raw : raw.split(/[\r\n,]+/)
   const seen = new Set<string>()
@@ -39,18 +43,17 @@ export function parseProxyUrlList(raw: string | string[] | undefined): string[] 
   for (const item of items) {
     const trimmed = String(item || '').trim()
     if (!trimmed) continue
-    try {
-      const parsed = new URL(trimmed)
-      if (!ALLOWED_PROXY_PROTOCOLS.has(parsed.protocol) || !parsed.hostname) {
-        continue
-      }
-      const normalized = parsed.toString().replace(/\/$/, '')
-      if (!seen.has(normalized)) {
-        seen.add(normalized)
-        result.push(normalized)
-      }
-    } catch {
-      // ignore invalid URLs
+    const check = validateOutboundUrlSync(trimmed, {
+      allowedProtocols: ALLOWED_PROXY_PROTOCOLS,
+      allowPrivateNetwork: options?.allowPrivateNetwork,
+    })
+    if (!check.valid || !check.parsed) {
+      continue
+    }
+    const normalized = check.parsed.toString().replace(/\/$/, '')
+    if (!seen.has(normalized)) {
+      seen.add(normalized)
+      result.push(normalized)
     }
   }
 

@@ -20,6 +20,7 @@ import {
 } from '../store/types'
 import { ProviderChecker } from '../providers/checker'
 import { isSafeExternalUrl } from '../utils/safeExternalUrl'
+import { validateOutboundUrl } from '../utils/outboundUrlValidator'
 
 const MIN_INTERVAL_MINUTES = 5
 const MAX_INTERVAL_MINUTES = 1440
@@ -418,10 +419,11 @@ export class AccountHealthManager {
     reportOverride?: AccountHealthReport
   ): Promise<WebhookTestResult> {
     const trimmedUrl = (webhookUrl || '').trim()
-    if (!isSafeExternalUrl(trimmedUrl)) {
+    const urlCheck = await validateOutboundUrl(trimmedUrl)
+    if (!urlCheck.valid) {
       return {
         success: false,
-        error: 'Webhook URL must use http:// or https://',
+        error: urlCheck.error || 'Webhook URL must use http:// or https://',
       }
     }
     let report = reportOverride
@@ -442,10 +444,11 @@ export class AccountHealthManager {
     webhookSecret?: string
   ): Promise<WebhookTestResult> {
     const trimmedUrl = (webhookUrl || '').trim()
-    if (!isSafeExternalUrl(trimmedUrl)) {
+    const urlCheck = await validateOutboundUrl(trimmedUrl)
+    if (!urlCheck.valid) {
       return {
         success: false,
-        error: 'Webhook URL must use http:// or https://',
+        error: urlCheck.error || 'Webhook URL must use http:// or https://',
       }
     }
 

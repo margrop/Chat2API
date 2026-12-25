@@ -24,7 +24,9 @@ process.on('unhandledRejection', (reason) => {
 // This trades some performance for stability
 if (process.platform === 'darwin' && process.arch === 'arm64') {
   app.commandLine.appendSwitch('js-flags', '--jitless --no-opt')
-  app.commandLine.appendSwitch('disable-gpu-sandbox')
+  if (process.env.QUOTA2API_DISABLE_GPU_SANDBOX === '1') {
+    app.commandLine.appendSwitch('disable-gpu-sandbox')
+  }
 }
 
 // Automatically add --no-sandbox flag when running as root user

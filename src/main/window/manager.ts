@@ -33,7 +33,7 @@ export function createWindow(options: WindowOptions = {}): BrowserWindow {
       preload: join(__dirname, '../preload/index.js'),
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
       webSecurity: true,
     },
     title,
