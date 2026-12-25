@@ -78,23 +78,14 @@ start() {
     rotate_log
     ensure_encryption_key
 
-    local web_password=""
-    if [ -s "${DATA_DIR}/.web-password" ]; then
-        web_password="$(cat "${DATA_DIR}/.web-password")"
-    fi
-    local enc_key=""
-    if [ -s "${DATA_DIR}/.encryption-key" ]; then
-        enc_key="$(cat "${DATA_DIR}/.encryption-key")"
-    fi
-
     cd "${SRC_DIR}"
     QUOTA2API_RUNTIME=web \
     QUOTA2API_PORT="${PORT}" \
     QUOTA2API_HOST="0.0.0.0" \
     QUOTA2API_DATA_DIR="${DATA_DIR}" \
     QUOTA2API_RENDERER_DIR="${SRC_DIR}/renderer" \
-    QUOTA2API_WEB_PASSWORD="${web_password}" \
-    QUOTA2API_ENCRYPTION_KEY="${enc_key}" \
+    QUOTA2API_WEB_PASSWORD_FILE="${DATA_DIR}/.web-password" \
+    QUOTA2API_ENCRYPTION_KEY_FILE="${DATA_DIR}/.encryption-key" \
     QUOTA2API_PROXY_AUTO_START="true" \
     nohup "${NODE_BIN}" "${SRC_DIR}/web/server.cjs" >> "${LOG}" 2>&1 &
     echo $! > "${PID_FILE}"
@@ -131,7 +122,6 @@ stop() {
         fi
     fi
     rm -f "${PID_FILE}"
-    pkill -f "${SRC_DIR}/web/server.cjs" 2>/dev/null || true
     echo "stopped"
 }
 

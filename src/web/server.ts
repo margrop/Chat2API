@@ -288,7 +288,18 @@ function resolveOrGenerateWebPassword(host: string, explicitPassword?: string): 
   generated: boolean
   passwordFilePath?: string
 } {
-  const provided = (explicitPassword ?? process.env.QUOTA2API_WEB_PASSWORD ?? '').trim()
+  let filePassword = ''
+  const passwordFileEnv = process.env.QUOTA2API_WEB_PASSWORD_FILE?.trim()
+  if (!explicitPassword && passwordFileEnv) {
+    try {
+      if (fs.existsSync(passwordFileEnv)) {
+        filePassword = fs.readFileSync(passwordFileEnv, 'utf8').trim()
+      }
+    } catch (err) {
+      console.warn('[Quota2API Web] Failed to read QUOTA2API_WEB_PASSWORD_FILE:', err instanceof Error ? err.message : String(err))
+    }
+  }
+  const provided = (explicitPassword ?? (filePassword || process.env.QUOTA2API_WEB_PASSWORD) ?? '').trim()
   if (provided) {
     return { password: provided, generated: false }
   }
