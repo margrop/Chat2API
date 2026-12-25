@@ -39,15 +39,27 @@ import type { ApiKey } from '@/types/electron'
 
 function generateApiKey(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+  const limit = 256 - (256 % chars.length) // 248 for uniform sampling
   let key = 'sk-'
-  for (let i = 0; i < 48; i++) {
-    key += chars.charAt(Math.floor(Math.random() * chars.length))
+  const buf = new Uint8Array(64)
+  while (key.length < 51) {
+    crypto.getRandomValues(buf)
+    for (let i = 0; i < buf.length && key.length < 51; i++) {
+      if (buf[i] < limit) {
+        key += chars.charAt(buf[i] % chars.length)
+      }
+    }
   }
   return key
 }
 
 function generateId(): string {
-  return Date.now().toString(36) + Math.random().toString(36).substr(2)
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  const bytes = new Uint8Array(12)
+  crypto.getRandomValues(bytes)
+  return Date.now().toString(36) + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
 export default function ApiKeysPage() {

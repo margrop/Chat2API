@@ -6,6 +6,12 @@
 import type { Context, Next } from 'koa'
 import { randomUUID, timingSafeEqual } from 'crypto'
 import { storeManager } from '../../store/store'
+import { SlidingWindowRateLimiter } from '../../utils/rateLimiter'
+
+export const managementAuthRateLimiter = new SlidingWindowRateLimiter({
+  maxAttempts: 20,
+  windowMs: 15 * 60 * 1000,
+})
 
 /**
  * Management API Error Response Interface
@@ -99,9 +105,22 @@ export async function managementAuthMiddleware(ctx: Context, next: Next): Promis
     return
   }
 
+  const clientIp = ctx.ip || ctx.req.socket?.remoteAddress || 'unknown'
+  const rateLimit = managementAuthRateLimiter.check(clientIp)
+  if (!rateLimit.allowed) {
+    ctx.status = 429
+    ctx.set('Retry-After', String(rateLimit.retryAfterSeconds))
+    ctx.body = createUnauthorizedResponse(
+      'Too many authentication failures. Please try again later.',
+      'rate_limited'
+    )
+    return
+  }
+
   const providedToken = extractAuthToken(ctx)
 
   if (!providedToken) {
+    managementAuthRateLimiter.recordFailure(clientIp)
     ctx.status = 401
     ctx.body = createUnauthorizedResponse(
       'Authentication required. Provide Authorization: Bearer <secret> or X-Management-Secret header',
@@ -117,6 +136,16 @@ export async function managementAuthMiddleware(ctx: Context, next: Next): Promis
     timingSafeEqual(providedBuf, expectedBuf)
 
   if (!isSecretValid) {
+    const afterFail = managementAuthRateLimiter.recordFailure(clientIp)
+    if (!afterFail.allowed) {
+      ctx.status = 429
+      ctx.set('Retry-After', String(afterFail.retryAfterSeconds))
+      ctx.body = createUnauthorizedResponse(
+        'Too many authentication failures. Please try again later.',
+        'rate_limited'
+      )
+      return
+    }
     ctx.status = 401
     ctx.body = createUnauthorizedResponse(
       'Invalid management API secret',
@@ -125,6 +154,7 @@ export async function managementAuthMiddleware(ctx: Context, next: Next): Promis
     return
   }
 
+  managementAuthRateLimiter.reset(clientIp)
   await next()
 }
 

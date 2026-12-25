@@ -8,6 +8,7 @@ import type { Context } from 'koa'
 import { managementAuthMiddleware } from '../../middleware/managementAuth'
 import { proxyServer } from '../../server'
 import { proxyStatusManager } from '../../status'
+import { validateProxyBindOptions } from '../../../utils/networkValidation'
 import type {
   ManagementApiResponse,
   ProxyStatusResponse,
@@ -44,6 +45,7 @@ function createSuccessResponse<T>(data: T): ManagementApiResponse<T> {
   }
 }
 
+
 function getProxyStatusData(): ProxyStatusResponse {
   const status = proxyStatusManager.getRunningStatus()
   const statistics = proxyStatusManager.getStatistics()
@@ -70,6 +72,13 @@ router.post('/start', async (ctx: Context) => {
     const request = (ctx.request.body as ProxyStartRequest) || {}
     const port = request.port
     const host = request.host
+
+    const validationError = validateProxyBindOptions(port, host)
+    if (validationError) {
+      ctx.status = 400
+      ctx.body = createErrorResponse('invalid_parameter', validationError)
+      return
+    }
 
     const success = await proxyServer.start(port, host)
 
@@ -126,6 +135,13 @@ router.post('/restart', async (ctx: Context) => {
     const request = (ctx.request.body as ProxyRestartRequest) || {}
     const port = request.port
     const host = request.host
+
+    const validationError = validateProxyBindOptions(port, host)
+    if (validationError) {
+      ctx.status = 400
+      ctx.body = createErrorResponse('invalid_parameter', validationError)
+      return
+    }
 
     const success = await proxyServer.restart(port, host)
 
