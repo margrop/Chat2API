@@ -10,10 +10,8 @@ import { createGunzip, createInflate, createBrotliDecompress } from 'zlib'
 import * as ZstdCodec from 'zstd-codec'
 import { createParser } from 'eventsource-parser'
 import { Account, Provider } from '../../store/types'
-import { hasToolUse, parseToolUse, ToolCall } from '../promptToolUse'
-import { toolsToSystemPrompt, TOOL_WRAP_HINT, hasToolPromptInjected, shouldInjectToolPrompt } from '../utils/tools'
-import { parseToolCallsFromText } from '../utils/toolParser'
-import { createBaseChunk } from '../utils/streamToolHandler'
+import { hasToolUseMarkup, parseToolCalls, createBaseChunk } from '../utils/toolParser/index'
+import { toolsToSystemPrompt, hasToolPromptInjected, TOOL_WRAP_HINT } from '../utils/tools'
 import { getProviderToolProfile } from '../toolCalling/providerProfiles'
 import { ToolStreamParser } from '../toolCalling/ToolStreamParser'
 import type { ToolCallingPlan } from '../toolCalling/types'
@@ -22,7 +20,7 @@ import type { ToolCallingPlan } from '../toolCalling/types'
  * Check if content contains tool calls (both bracket and XML formats)
  */
 function hasToolCalls(content: string): boolean {
-  return content.includes('[function_calls]') || hasToolUse(content)
+  return hasToolUseMarkup(content)
 }
 
 const QWEN_API_BASE = 'https://chat2.qianwen.com'
@@ -531,7 +529,7 @@ export class QwenStreamHandler {
     if (this.toolCallsSent) return
     
     // Use the new parser that supports both bracket and XML formats
-    const { toolCalls } = parseToolCallsFromText(this.content, 'default')
+    const { toolCalls } = parseToolCalls(this.content)
     
     if (toolCalls && toolCalls.length > 0) {
       this.toolCallsSent = true
@@ -928,7 +926,7 @@ export class QwenStreamHandler {
       const finalizeWithData = (content: string) => {
         const { content: cleanContent, toolCalls } = this.toolCallingPlan?.shouldParseResponse
           ? { content, toolCalls: [] }
-          : parseToolCallsFromText(content, 'qwen')
+          : parseToolCalls(content)
         if (toolCalls.length > 0) {
           data.choices[0].message.content = null
           data.choices[0].message.tool_calls = toolCalls
@@ -1035,7 +1033,7 @@ export class QwenStreamHandler {
                       // Parse tool calls from content
                       const { content: cleanContent, toolCalls } = this.toolCallingPlan?.shouldParseResponse
                         ? { content: contentAccumulator, toolCalls: [] }
-                        : parseToolCallsFromText(contentAccumulator, 'qwen')
+                        : parseToolCalls(contentAccumulator)
                       
                       if (toolCalls.length > 0) {
                         data.choices[0].message.content = null

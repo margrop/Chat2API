@@ -1,5 +1,5 @@
-import { ToolCall } from '../../types'
-import { ToolCallFormat } from '../../constants/signatures'
+import type { ToolCall } from '../../types.ts'
+import type { ToolCallFormat } from '../../constants/signatures.ts'
 
 /**
  * 工具调用解析结果
@@ -768,4 +768,53 @@ export function createStreamState(): StreamState {
  */
 export function shouldBlockOutput(state: StreamState): boolean {
   return state.isBufferingToolCall && !state.hasEmittedToolCall
+}
+
+export function createBaseChunk(id: string, model: string, created: number) {
+  return {
+    id,
+    object: 'chat.completion.chunk',
+    created,
+    model,
+  }
+}
+
+export function hasToolUseMarkup(content: string): boolean {
+  if (!content) return false
+  return (
+    content.includes('[function_calls]') ||
+    content.includes('<tool_use>') ||
+    content.includes('<antml:function_calls>')
+  )
+}
+
+function wrapChunkWithBase(chunk: any, baseChunk: any, includeRole: boolean = false) {
+  const delta = includeRole && chunk?.delta && !chunk.delta.role
+    ? { role: 'assistant', ...chunk.delta }
+    : chunk?.delta
+  return {
+    ...baseChunk,
+    choices: [{
+      index: 0,
+      delta,
+      finish_reason: chunk?.finish_reason ?? null,
+    }],
+  }
+}
+
+export function processStreamToolContent(
+  content: string,
+  state: StreamState,
+  baseChunk: any,
+  includeRole: boolean = false
+): StreamParseResult {
+  const { chunks, shouldFlush } = parseToolCallsStream(content, state)
+  return {
+    chunks: chunks.map((chunk, idx) => wrapChunkWithBase(chunk, baseChunk, includeRole && idx === 0)),
+    shouldFlush,
+  }
+}
+
+export function flushStreamToolBuffer(state: StreamState, baseChunk: any): any[] {
+  return flushToolCallBuffer(state).map((chunk) => wrapChunkWithBase(chunk, baseChunk, false))
 }

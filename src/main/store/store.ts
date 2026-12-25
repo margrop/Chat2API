@@ -10,6 +10,7 @@ import type { BrowserWindow } from 'electron'
 import { join } from 'path'
 import { getAppDataDir, getElectronModule, isWebRuntime } from '../runtime/env'
 import { FileStore } from './fileStore'
+import { appendImmutable, removeWhereImmutable, replaceAtImmutable } from './domains/immutability'
 import {
   StoreSchema,
   AppConfig,
@@ -783,8 +784,7 @@ class StoreManager {
       return false
     }
     
-    providers.splice(index, 1)
-    this.store!.set('providers', providers)
+    this.store!.set('providers', removeWhereImmutable(providers, (p) => p.id === id))
     
     const accounts = this.store!.get('accounts') as Account[] || []
     const filteredAccounts = accounts.filter((a: Account) => a.providerId !== id)
@@ -915,8 +915,7 @@ class StoreManager {
       updatedAccount.credentials = this.encryptCredentials(updates.credentials)
     }
     
-    accounts[index] = updatedAccount
-    this.store!.set('accounts', accounts)
+    this.store!.set('accounts', replaceAtImmutable(accounts, index, updatedAccount))
     
     return {
       ...updatedAccount,
@@ -936,8 +935,7 @@ class StoreManager {
       return false
     }
     
-    accounts.splice(index, 1)
-    this.store!.set('accounts', accounts)
+    this.store!.set('accounts', removeWhereImmutable(accounts, (a) => a.id === id))
     return true
   }
 
@@ -1489,8 +1487,7 @@ class StoreManager {
       return false
     }
     
-    prompts.splice(index, 1)
-    this.store!.set('systemPrompts', prompts)
+    this.store!.set('systemPrompts', removeWhereImmutable(prompts, (p: SystemPrompt) => p.id === id))
     
     return true
   }
@@ -1570,8 +1567,7 @@ class StoreManager {
   addSession(session: SessionRecord): void {
     this.ensureInitialized()
     const sessions = this.store!.get('sessions') || []
-    sessions.push(session)
-    this.store!.set('sessions', sessions)
+    this.store!.set('sessions', appendImmutable(sessions, session))
   }
 
   /**
@@ -1634,8 +1630,7 @@ class StoreManager {
       return false
     }
     
-    sessions.splice(index, 1)
-    this.store!.set('sessions', sessions)
+    this.store!.set('sessions', removeWhereImmutable(sessions, (s: SessionRecord) => s.id === id))
     return true
   }
 

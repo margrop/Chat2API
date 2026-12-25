@@ -4,7 +4,6 @@
  */
 
 import axios, { AxiosRequestConfig, AxiosResponse, AxiosError } from 'axios'
-import http2 from 'http2'
 import { PassThrough } from 'stream'
 import { Account, Provider } from '../store/types'
 import { ForwardResult, ChatCompletionRequest, ProxyContext } from './types'
@@ -58,6 +57,17 @@ type ProviderForwarder = {
 /**
  * Request Forwarder
  */
+function attachStreamCleanup(stream: NodeJS.ReadableStream, onCleanup: () => void): void {
+  let cleaned = false
+  const runCleanup = (): void => {
+    if (cleaned) return
+    cleaned = true
+    onCleanup()
+  }
+  stream.once('end', runCleanup)
+  stream.once('close', runCleanup)
+}
+
 export class RequestForwarder {
   private axiosInstance = (() => {
     const instance = axios.create({
@@ -584,18 +594,16 @@ export class RequestForwarder {
       if (request.stream) {
         const transformedStream = await handler.handleStream(response.data)
         
-        // If delete session after chat is enabled, we need to handle it after stream ends
+        // If delete session after chat is enabled, clean up after stream finishes
         if (shouldDeleteSession()) {
-          const originalEnd = transformedStream.end.bind(transformedStream)
-          transformedStream.end = function(chunk?: any, encoding?: any, callback?: any) {
+          attachStreamCleanup(transformedStream, () => {
             const convId = handler.getConversationId()
             if (convId) {
               adapter.deleteConversation(convId).catch(err => {
                 console.error('[GLM] Failed to delete session:', err)
               })
             }
-            return originalEnd(chunk, encoding, callback)
-          }
+          })
         }
         
         return {
@@ -672,16 +680,14 @@ export class RequestForwarder {
         
         // Add delete conversation callback if needed
         if (shouldDeleteSession()) {
-          const originalEnd = transformedStream.end.bind(transformedStream)
-          transformedStream.end = function(chunk?: any, encoding?: any, callback?: any) {
+          attachStreamCleanup(transformedStream, () => {
             const realChatId = handler.getConversationId()
             if (realChatId) {
               adapter.deleteConversation(realChatId).catch(err => {
                 console.error('[Kimi] Failed to delete conversation:', err)
               })
             }
-            return originalEnd(chunk, encoding, callback)
-          }
+          })
         }
         
         return {
@@ -848,13 +854,11 @@ export class RequestForwarder {
         const transformedStream = await handler.handleStream(response.data)
 
         if (shouldDeleteSession()) {
-          const originalEnd = transformedStream.end.bind(transformedStream)
-          transformedStream.end = function(chunk?: any, encoding?: any, callback?: any) {
+          attachStreamCleanup(transformedStream, () => {
             adapter.deleteChat(chatId).catch(err => {
               console.error('[QwenAI] Failed to delete chat:', err)
             })
-            return originalEnd(chunk, encoding, callback)
-          }
+          })
         }
 
         return {
@@ -1380,36 +1384,6 @@ export class RequestForwarder {
     return result
   }
 
-  /**
-   * Extract Error Message
-   */
-  private extractErrorMessage(response: AxiosResponse): string {
-    if (response.data) {
-      if (typeof response.data === 'string') {
-        return response.data
-      }
-
-      if (response.data.error?.message) {
-        return response.data.error.message
-      }
-
-      if (response.data.message) {
-        return response.data.message
-      }
-
-      if (response.data.msg) {
-        return response.data.msg
-      }
-
-      try {
-        return JSON.stringify(response.data)
-      } catch {
-        return 'Unknown error'
-      }
-    }
-
-    return `HTTP ${response.status}`
-  }
 
   /**
    * Delay

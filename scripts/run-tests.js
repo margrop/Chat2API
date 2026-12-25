@@ -204,9 +204,10 @@ async function main() {
   } else if (mode === 'all') {
     exitCode = await runUnitTests()
     if (exitCode === 0) exitCode = await runHttpE2E()
+    if (exitCode === 0) exitCode = await runWebE2E()
     if (exitCode === 0) exitCode = runElectronE2E()
   } else {
-    console.error(`[test-runner] Unknown mode "${mode}". Use: unit | e2e:http | e2e:electron | e2e | all`)
+    console.error(`[test-runner] Unknown mode "${mode}". Use: unit | e2e:http | e2e:web | e2e:electron | e2e | all`)
     exitCode = 1
   }
 

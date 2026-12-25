@@ -4,7 +4,7 @@
  */
 
 import { PassThrough } from 'stream'
-import { parseToolCallsFromText } from '../utils/toolParser.ts'
+import { parseToolCalls } from '../utils/toolParser/index.ts'
 import { ToolStreamParser } from '../toolCalling/ToolStreamParser.ts'
 import type { ToolCallingPlan } from '../toolCalling/types.ts'
 
@@ -608,7 +608,7 @@ export class DeepSeekStreamHandler {
         // Parse tool calls from accumulated content
         const { content: cleanContent, toolCalls } = this.toolCallingPlan?.shouldParseResponse
           ? { content: accumulatedContent, toolCalls: [] }
-          : parseToolCallsFromText(accumulatedContent)
+          : parseToolCalls(accumulatedContent)
         const citations = isSearchSilentModel
           ? ''
           : DeepSeekStreamHandler.formatSearchCitations(searchResults)

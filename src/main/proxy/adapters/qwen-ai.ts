@@ -8,7 +8,7 @@ import axios, { AxiosResponse } from 'axios'
 import { PassThrough } from 'stream'
 import { createParser } from 'eventsource-parser'
 import { Account, Provider } from '../../store/types'
-import { hasToolUse, parseToolUse, ToolCall } from '../promptToolUse'
+import { hasToolUseMarkup, parseToolCalls } from '../utils/toolParser/index'
 
 const QWEN_AI_BASE = 'https://chat.qwen.ai'
 
@@ -384,7 +384,7 @@ export class QwenAiStreamHandler {
   private sendToolCalls(transStream: PassThrough): void {
     if (this.toolCallsSent) return
     
-    const toolCalls = parseToolUse(this.content)
+    const { toolCalls } = parseToolCalls(this.content)
     if (toolCalls && toolCalls.length > 0) {
       this.toolCallsSent = true
       
@@ -588,7 +588,7 @@ export class QwenAiStreamHandler {
 
             if (status === 'finished' && (phase === 'answer' || phase === null)) {
               // Check for tool calls before sending stop
-              if (hasToolUse(this.content)) {
+              if (hasToolUseMarkup(this.content)) {
                 console.log('[QwenAI] Found tool_use in stream, sending tool_calls')
                 this.sendToolCalls(transStream)
                 return

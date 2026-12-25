@@ -1,12 +1,12 @@
 import { PassThrough } from 'stream'
-import { parseToolCallsFromText } from '../utils/toolParser'
-import { 
-  createToolCallState, 
-  processStreamContent, 
-  flushToolCallBuffer,
+import {
+  parseToolCalls,
+  createStreamState,
+  processStreamToolContent,
+  flushStreamToolBuffer,
   createBaseChunk,
-  ToolCallState 
-} from '../utils/streamToolHandler'
+  type StreamState,
+} from '../utils/toolParser/index'
 import type { PerplexityAdapter } from './perplexity'
 
 function filterCitations(content: string): string {
@@ -57,7 +57,7 @@ export class PerplexityStreamHandler {
   private isFirstChunk: boolean = true
   private created: number
   private onEnd?: () => void
-  private toolCallState: ToolCallState
+  private toolCallState: StreamState
   private adapter?: PerplexityAdapter
   private sessionTokens: SessionTokens = {}
   private accumulatedContent: string = ''
@@ -74,7 +74,7 @@ export class PerplexityStreamHandler {
     this.sessionId = sessionId
     this.created = Math.floor(Date.now() / 1000)
     this.onEnd = onEnd
-    this.toolCallState = createToolCallState()
+    this.toolCallState = createStreamState()
     this.adapter = adapter
   }
 
@@ -295,13 +295,7 @@ export class PerplexityStreamHandler {
     if (!filteredContent) return
 
     const baseChunk = createBaseChunk(this.sessionId, this.model, this.created)
-    const { chunks, shouldFlush } = processStreamContent(
-      filteredContent,
-      this.toolCallState,
-      baseChunk,
-      this.isFirstChunk,
-      'perplexity'
-    )
+    const { chunks } = processStreamToolContent(filteredContent, this.toolCallState, baseChunk, this.isFirstChunk)
 
     for (const chunk of chunks) {
       transStream.write(`data: ${JSON.stringify(chunk)}\n\n`)
@@ -329,7 +323,7 @@ export class PerplexityStreamHandler {
 
   private handleDone(transStream: PassThrough): void {
     const baseChunk = createBaseChunk(this.sessionId, this.model, this.created)
-    const flushChunks = flushToolCallBuffer(this.toolCallState, baseChunk, 'perplexity')
+    const flushChunks = flushStreamToolBuffer(this.toolCallState, baseChunk)
     for (const outChunk of flushChunks) {
       transStream.write(`data: ${JSON.stringify(outChunk)}\n\n`)
     }
@@ -386,7 +380,7 @@ export class PerplexityStreamHandler {
       stream.on('end', () => {
         // Filter citations from accumulated content
         const filteredAccumulatedContent = filterCitations(this.accumulatedContent)
-        const { content: cleanContent, toolCalls } = parseToolCallsFromText(filteredAccumulatedContent)
+        const { content: cleanContent, toolCalls } = parseToolCalls(filteredAccumulatedContent)
 
         const message: any = {
           role: 'assistant',

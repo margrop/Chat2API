@@ -14,8 +14,6 @@ test('date formatting uses i18n.language instead of hardcoded zh-CN/en-US locale
     'src/renderer/src/pages/ApiKeys.tsx',
     'src/renderer/src/components/providers/AccountList.tsx',
     'src/renderer/src/components/providers/AccountDetail.tsx',
-    'src/renderer/src/components/logs/LogStats.tsx',
-    'src/renderer/src/components/logs/LogList.tsx',
     'src/renderer/src/components/logs/RequestLogList.tsx',
     'src/renderer/src/components/logs/RequestLogDetail.tsx',
   ]

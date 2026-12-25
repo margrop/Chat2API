@@ -7,8 +7,7 @@ import axios, { AxiosResponse } from 'axios'
 import { Account, Provider } from '../../store/types'
 import { PassThrough } from 'stream'
 import { toolsToSystemPrompt, TOOL_WRAP_HINT, hasToolPromptInjected } from '../utils/tools'
-import { parseToolCallsFromText } from '../utils/toolParser'
-import { createBaseChunk } from '../utils/streamToolHandler'
+import { parseToolCalls, createBaseChunk } from '../utils/toolParser/index'
 import { createKimiChatPayload, encodeKimiGrpcFrame } from './providerModelOptions'
 import { getProviderToolProfile } from '../toolCalling/providerProfiles'
 import { ToolStreamParser } from '../toolCalling/ToolStreamParser'
@@ -876,7 +875,7 @@ export class KimiStreamHandler {
               if (data.done !== undefined) {
                 const { content: cleanContent, toolCalls } = this.toolCallingPlan?.shouldParseResponse
                   ? { content, toolCalls: [] }
-                  : parseToolCallsFromText(content, 'kimi')
+                  : parseToolCalls(content)
 
                 const message: any = {
                   role: 'assistant',
@@ -918,7 +917,7 @@ export class KimiStreamHandler {
       stream.once('close', () => {
         const { content: cleanContent, toolCalls } = this.toolCallingPlan?.shouldParseResponse
           ? { content, toolCalls: [] }
-          : parseToolCallsFromText(content, 'kimi')
+          : parseToolCalls(content)
 
         const message: any = {
           role: 'assistant',
