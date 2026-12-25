@@ -259,7 +259,10 @@
     "clearInvalidConfirm": "确定删除当前渠道下全部 {{count}} 个已过期或错误状态的账号吗？",
     "clearInvalidSuccess": "已清理 {{count}} 个失效账号",
     "modelCooldownBadge": "限流冷却 {{model}} ({{seconds}}s)",
-    "clearCooldownTitle": "点击立即解除冷却"
+    "clearCooldownTitle": "点击立即解除冷却",
+    "clickToAddAccount": "点击下方按钮添加第一个账号或批量导入",
+    "batchFailedDetails": "失败明细",
+    "batchLineNumber": "第 {{line}} 行"
   },
   "loginGuide": {
     "getToken": "获取 {{provider}} 凭证",
@@ -546,7 +549,11 @@
     "proxyRotationStrategy": "代理轮询策略",
     "proxyStrategyRoundRobin": "顺序轮询 (Round Robin)",
     "proxyStrategyRandom": "随机选择 (Random)",
-    "proxyCooldownSeconds": "代理故障冷却时长（秒）"
+    "proxyCooldownSeconds": "代理故障冷却时长（秒）",
+    "requestStatistics": "请求统计",
+    "wildcardExamplePrefix": "匹配前缀，如 gpt-4、gpt-4o",
+    "wildcardExampleSuffix": "匹配后缀，如 gpt-3.5-turbo、gpt-4-turbo",
+    "wildcardExampleMiddle": "匹配中间通配，如 claude-3-5-sonnet-latest"
   },
   "apiKeys": {
     "title": "API Key 管理",
@@ -815,7 +822,10 @@
       "apiDocumentation": "API 文档",
       "apiEndpoint": "API 端点",
       "exampleUsage": "使用示例",
-      "warning": "请妥善保管您的密钥，不要与未授权方共享。"
+      "warning": "请妥善保管您的密钥，不要与未授权方共享。",
+      "updateSuccess": "管理 API 设置已更新",
+      "updateError": "更新管理 API 设置失败",
+      "copyError": "复制密钥失败"
     },
     "checkin": {
       "tab": "自动签到",
@@ -1133,7 +1143,9 @@
       "not_run": "未运行",
       "running": "运行中",
       "pass": "通过",
-      "failed": "失败"
+      "failed": "失败",
+      "passedDesc": "工具调用冒烟测试通过",
+      "failedDesc": "工具调用冒烟测试失败"
     },
     "advanced": {
       "title": "高级诊断",

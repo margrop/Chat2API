@@ -64,7 +64,7 @@ export function ProxyStatus({ onStatusChange }: ProxyStatusProps) {
     } else {
       toast({
         title: t('common.error'),
-        description: t('dashboard.proxyStopped'),
+        description: t('dashboard.proxyStartFailed'),
         variant: 'destructive',
       })
     }
@@ -81,7 +81,7 @@ export function ProxyStatus({ onStatusChange }: ProxyStatusProps) {
     } else {
       toast({
         title: t('common.error'),
-        description: 'Unable to stop proxy service',
+        description: t('dashboard.proxyStopFailed'),
         variant: 'destructive',
       })
     }
@@ -231,7 +231,7 @@ export function ProxyStatus({ onStatusChange }: ProxyStatusProps) {
         <CardHeader>
           <div className="flex items-center gap-2">
             <BarChart3 className="h-5 w-5 text-primary" />
-            <CardTitle>{t('logs.title')}</CardTitle>
+            <CardTitle>{t('proxy.requestStatistics')}</CardTitle>
           </div>
           <CardDescription>{t('proxy.description')}</CardDescription>
         </CardHeader>

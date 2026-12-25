@@ -42,6 +42,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import type { Account, AccountStatus } from '@/types/electron'
+import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 
 interface AccountListProps {
@@ -68,11 +69,14 @@ export function AccountList({
   onViewDetail,
 }: AccountListProps) {
   const { t } = useTranslation()
+  const { toast } = useToast()
   const [validatingIds, setValidatingIds] = useState<Set<string>>(new Set())
   const [clearingChatsId, setClearingChatsId] = useState<string | null>(null)
   const [checkingInId, setCheckingInId] = useState<string | null>(null)
   const [showClearChatsDialog, setShowClearChatsDialog] = useState(false)
   const [selectedAccountForClear, setSelectedAccountForClear] = useState<Account | null>(null)
+  const [accountToDelete, setAccountToDelete] = useState<Account | null>(null)
+  const [showClearInvalidDialog, setShowClearInvalidDialog] = useState(false)
 
   const statusConfig: Record<AccountStatus, { 
     labelKey: string
@@ -124,8 +128,26 @@ export function AccountList({
   const handleCheckinAccount = async (account: Account) => {
     setCheckingInId(account.id)
     try {
-      await window.electronAPI?.checkin?.runAccount(account.id)
+      const result = await window.electronAPI?.checkin?.runAccount(account.id)
+      if (result && 'status' in result && (result.status === 'failed' || result.status === 'error')) {
+        toast({
+          title: t('common.error'),
+          description: result.message || t('providers.operationFailed'),
+          variant: 'destructive',
+        })
+      } else {
+        toast({
+          title: t('common.success'),
+          description: result?.message || t('settings.checkin.checkinAccount'),
+        })
+      }
       await Promise.resolve(onValidateAccount(account.id)).catch(() => undefined)
+    } catch (error) {
+      toast({
+        title: t('common.error'),
+        description: error instanceof Error ? error.message : t('providers.operationFailed'),
+        variant: 'destructive',
+      })
     } finally {
       setCheckingInId(null)
     }
@@ -143,12 +165,23 @@ export function AccountList({
     try {
       const result = await window.electronAPI.accounts.clearChats(selectedAccountForClear.id)
       if (result.success) {
-        console.log(t('providers.clearChatsSuccess'))
+        toast({
+          title: t('common.success'),
+          description: t('providers.clearChatsSuccess'),
+        })
       } else {
-        console.error(result.error || t('providers.clearChatsFailed'))
+        toast({
+          title: t('common.error'),
+          description: result.error || t('providers.clearChatsFailed'),
+          variant: 'destructive',
+        })
       }
     } catch (error) {
-      console.error('Failed to clear chats:', error)
+      toast({
+        title: t('common.error'),
+        description: error instanceof Error ? error.message : t('providers.clearChatsFailed'),
+        variant: 'destructive',
+      })
     } finally {
       setClearingChatsId(null)
       setShowClearChatsDialog(false)
@@ -193,14 +226,25 @@ export function AccountList({
   const activeCount = accounts.filter(a => a.status === 'active').length
   const totalCount = accounts.length
 
-  const handleClearInvalidClick = async () => {
+  const handleClearInvalidClick = () => {
     if (!onClearInvalid || invalidCount === 0) return
-    if (!window.confirm(t('providers.clearInvalidConfirm', { count: invalidCount }))) return
+    setShowClearInvalidDialog(true)
+  }
+
+  const confirmClearInvalid = async () => {
+    if (!onClearInvalid || invalidCount === 0) return
     setIsClearingInvalid(true)
     try {
       await onClearInvalid()
+    } catch (error) {
+      toast({
+        title: t('common.error'),
+        description: error instanceof Error ? error.message : t('providers.operationFailed'),
+        variant: 'destructive',
+      })
     } finally {
       setIsClearingInvalid(false)
+      setShowClearInvalidDialog(false)
     }
   }
 
@@ -229,7 +273,7 @@ export function AccountList({
           <User className="h-12 w-12 text-muted-foreground opacity-50 mb-4" />
           <p className="text-lg font-medium text-muted-foreground">{t('common.noData')}</p>
           <p className="text-sm text-muted-foreground mb-4">
-            {t('providers.clickToAddProvider')}
+            {t('providers.clickToAddAccount')}
           </p>
           <div className="flex items-center gap-2">
             {onBatchImport && (
@@ -449,7 +493,7 @@ export function AccountList({
                           <DropdownMenuItem 
                             onClick={(e) => {
                               e.stopPropagation()
-                              onDeleteAccount(account.id)
+                              setAccountToDelete(account)
                             }}
                             className="text-destructive"
                           >
@@ -466,6 +510,55 @@ export function AccountList({
           })}
         </div>
       </ScrollArea>
+
+      {/* Delete Account Confirmation Dialog */}
+      <Dialog open={!!accountToDelete} onOpenChange={(open) => { if (!open) setAccountToDelete(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('providers.deleteAccount')}</DialogTitle>
+            <DialogDescription>
+              {t('providers.confirmDeleteAccount')}
+              {accountToDelete ? ` (${accountToDelete.name})` : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAccountToDelete(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (accountToDelete) {
+                  onDeleteAccount(accountToDelete.id)
+                }
+                setAccountToDelete(null)
+              }}
+            >
+              {t('common.delete')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Clear Invalid Accounts Confirmation Dialog */}
+      <Dialog open={showClearInvalidDialog} onOpenChange={setShowClearInvalidDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('providers.clearInvalid')}</DialogTitle>
+            <DialogDescription>
+              {t('providers.clearInvalidConfirm', { count: invalidCount })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowClearInvalidDialog(false)} disabled={isClearingInvalid}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="destructive" onClick={confirmClearInvalid} disabled={isClearingInvalid}>
+              {t('common.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Clear Chats Confirmation Dialog */}
       <Dialog open={showClearChatsDialog} onOpenChange={setShowClearChatsDialog}>

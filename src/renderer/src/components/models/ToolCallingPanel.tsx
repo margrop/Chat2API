@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { useProxyStore } from '@/stores/proxyStore'
+import { useToast } from '@/hooks/use-toast'
 
 function mergeToolCallingConfig(
   config: ToolCallingConfig,
@@ -37,7 +38,9 @@ function mergeToolCallingConfig(
 export function ToolCallingPanel() {
   const { t } = useTranslation()
   const { appConfig, saveAppConfig } = useProxyStore()
+  const { toast } = useToast()
   const [smokeStatus, setSmokeStatus] = useState<'not_run' | 'running' | 'pass' | 'failed'>('not_run')
+  const [smokeError, setSmokeError] = useState<string | null>(null)
   const config = appConfig?.toolCallingConfig ?? DEFAULT_TOOL_CALLING_CONFIG
   const clientAdapters = P0_TOOL_CLIENT_ADAPTERS.filter(
     (adapter) => adapter.id === 'standard-openai-tools' || adapter.id === 'cherry-studio-mcp',
@@ -55,13 +58,36 @@ export function ToolCallingPanel() {
 
   const runSmoke = async () => {
     setSmokeStatus('running')
+    setSmokeError(null)
     try {
       const result = await window.electronAPI?.toolCalling?.runSmoke?.({
         clientAdapterId: config.clientAdapterId,
       })
-      setSmokeStatus(result?.success ? 'pass' : 'failed')
-    } catch {
+      if (result?.success) {
+        setSmokeStatus('pass')
+        toast({
+          title: t('common.success'),
+          description: t('toolCalling.smoke.passedDesc'),
+        })
+      } else {
+        const message = (typeof result?.error === 'string' ? result.error : result?.error?.message) || t('toolCalling.smoke.failedDesc')
+        setSmokeStatus('failed')
+        setSmokeError(message)
+        toast({
+          title: t('common.error'),
+          description: message,
+          variant: 'destructive',
+        })
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : t('toolCalling.smoke.failedDesc')
       setSmokeStatus('failed')
+      setSmokeError(message)
+      toast({
+        title: t('common.error'),
+        description: message,
+        variant: 'destructive',
+      })
     }
   }
 
@@ -149,6 +175,9 @@ export function ToolCallingPanel() {
             <div>
               <Label>{t('toolCalling.smoke.title')}</Label>
               <p className="text-xs text-muted-foreground">{t('toolCalling.smoke.description')}</p>
+              {smokeError && (
+                <p className="mt-1 text-xs text-destructive break-all">{smokeError}</p>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <Badge variant={smokeStatus === 'pass' ? 'default' : 'outline'}>

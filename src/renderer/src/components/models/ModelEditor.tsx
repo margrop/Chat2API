@@ -55,6 +55,8 @@ export function ModelEditor({
   const [isAdding, setIsAdding] = useState(false)
   const [isResetting, setIsResetting] = useState(false)
   const [deletingModel, setDeletingModel] = useState<string | null>(null)
+  const [modelToDelete, setModelToDelete] = useState<string | null>(null)
+  const [showResetConfirmDialog, setShowResetConfirmDialog] = useState(false)
 
   useEffect(() => {
     if (open) {
@@ -169,10 +171,12 @@ export function ModelEditor({
     }
   }
 
-  const handleResetModels = async () => {
-    if (!window.confirm(t('modelEditor.confirmReset'))) {
-      return
-    }
+  const handleResetModels = () => {
+    setShowResetConfirmDialog(true)
+  }
+
+  const confirmResetModels = async () => {
+    setShowResetConfirmDialog(false)
 
     setIsResetting(true)
     try {
@@ -239,9 +243,7 @@ export function ModelEditor({
                       variant="ghost"
                       size="icon"
                       onClick={() => {
-                        if (window.confirm(t('modelEditor.confirmDelete'))) {
-                          handleRemoveModel(model.displayName)
-                        }
+                        setModelToDelete(model.displayName)
                       }}
                       disabled={isDeleting}
                       className="h-8 w-8 text-destructive hover:text-destructive"
@@ -390,6 +392,54 @@ export function ModelEditor({
               ) : (
                 t('modelEditor.add')
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!modelToDelete} onOpenChange={(open) => { if (!open) setModelToDelete(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('common.delete')}</DialogTitle>
+            <DialogDescription>
+              {t('modelEditor.confirmDelete')}
+              {modelToDelete ? ` (${modelToDelete})` : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setModelToDelete(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                const target = modelToDelete
+                setModelToDelete(null)
+                if (target) {
+                  void handleRemoveModel(target)
+                }
+              }}
+            >
+              {t('common.delete')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showResetConfirmDialog} onOpenChange={setShowResetConfirmDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('modelEditor.resetDefault')}</DialogTitle>
+            <DialogDescription>
+              {t('modelEditor.confirmReset')}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowResetConfirmDialog(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="destructive" onClick={confirmResetModels} disabled={isResetting}>
+              {t('common.confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>

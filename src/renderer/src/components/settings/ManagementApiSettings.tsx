@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Key, Copy, RefreshCw, AlertTriangle, Terminal, Check, Eye, EyeOff } from 'lucide-react'
+import { useToast } from '@/hooks/use-toast'
 
 interface ManagementApiConfig {
   enableManagementApi: boolean
@@ -33,7 +34,9 @@ export function ManagementApiSettings() {
   const [isGenerating, setIsGenerating] = useState(false)
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [proxyPort, setProxyPort] = useState<number>(8181)
+  const { toast } = useToast()
+  const [proxyPort, setProxyPort] = useState<number>(8080)
+  const [proxyHost, setProxyHost] = useState<string>('127.0.0.1')
   const [showSecret, setShowSecret] = useState(false) // 默认隐藏
 
   useEffect(() => {
@@ -50,6 +53,9 @@ export function ManagementApiSettings() {
       if (appConfig?.proxyPort) {
         setProxyPort(appConfig.proxyPort)
       }
+      if (appConfig?.proxyHost) {
+        setProxyHost(appConfig.proxyHost)
+      }
     } catch (error) {
       console.error('Failed to load management API config:', error)
     } finally {
@@ -64,8 +70,17 @@ export function ManagementApiSettings() {
         enableManagementApi: enabled,
       })
       setConfig(prev => ({ ...prev, enableManagementApi: enabled }))
+      toast({
+        title: t('common.success'),
+        description: t('settings.managementApi.updateSuccess'),
+      })
     } catch (error) {
       console.error('Failed to update management API config:', error)
+      toast({
+        title: t('common.error'),
+        description: error instanceof Error ? error.message : t('settings.managementApi.updateError'),
+        variant: 'destructive',
+      })
     } finally {
       setIsSaving(false)
     }
@@ -76,9 +91,18 @@ export function ManagementApiSettings() {
     try {
       await navigator.clipboard.writeText(config.managementApiSecret)
       setCopied(true)
+      toast({
+        title: t('common.success'),
+        description: t('settings.managementApi.copied'),
+      })
       setTimeout(() => setCopied(false), 2000)
     } catch (error) {
       console.error('Failed to copy secret:', error)
+      toast({
+        title: t('common.error'),
+        description: t('settings.managementApi.copyError'),
+        variant: 'destructive',
+      })
     }
   }
 
@@ -90,8 +114,17 @@ export function ManagementApiSettings() {
         setConfig(prev => ({ ...prev, managementApiSecret: newSecret }))
       }
       setShowConfirmDialog(false)
+      toast({
+        title: t('common.success'),
+        description: t('settings.managementApi.generateSuccess'),
+      })
     } catch (error) {
       console.error('Failed to generate new secret:', error)
+      toast({
+        title: t('common.error'),
+        description: error instanceof Error ? error.message : t('settings.managementApi.generateError'),
+        variant: 'destructive',
+      })
     } finally {
       setIsGenerating(false)
     }
@@ -103,7 +136,8 @@ export function ManagementApiSettings() {
     return secret.slice(0, 4) + '****' + secret.slice(-4)
   }
 
-  const apiEndpoint = `http://127.0.0.1:${proxyPort}/v0/management`
+  const displayHost = proxyHost === '0.0.0.0' || proxyHost === '::' ? '127.0.0.1' : proxyHost
+  const apiEndpoint = `http://${displayHost}:${proxyPort}/v0/management`
 
   if (isLoading) {
     return (
@@ -231,7 +265,7 @@ export function ManagementApiSettings() {
 {`curl -X PUT "${apiEndpoint}/config" \\
   -H "Authorization: Bearer YOUR_SECRET_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"proxyPort": 8181}'`}
+  -d '{"proxyPort": ${proxyPort}}'`}
                 </pre>
               </div>
             </CardContent>

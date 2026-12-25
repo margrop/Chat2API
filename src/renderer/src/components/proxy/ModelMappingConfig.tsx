@@ -61,17 +61,17 @@ const parseModelOptionValue = (value: string): { providerId: string; model: stri
 const DEFAULT_MODEL_MAPPINGS: Record<string, ModelMapping> = {
   'deepseek-v4-flash-think': {
     requestModel: 'deepseek-v4-flash-think',
-    actualModel: 'deepseek-v4-flash',
+    actualModel: 'deepseek-v4.1-flash',
     preferredProviderId: 'deepseek',
   },
   'deepseek-v4-flash-search': {
     requestModel: 'deepseek-v4-flash-search',
-    actualModel: 'deepseek-v4-flash',
+    actualModel: 'deepseek-v4.1-flash',
     preferredProviderId: 'deepseek',
   },
   'deepseek-v4-flash-think-search': {
     requestModel: 'deepseek-v4-flash-think-search',
-    actualModel: 'deepseek-v4-flash',
+    actualModel: 'deepseek-v4.1-flash',
     preferredProviderId: 'deepseek',
   },
   'deepseek-v4-pro-think': {
@@ -125,9 +125,9 @@ export function ModelMappingConfig({ onConfigChange }: ModelMappingConfigProps) 
   const AUTO_SELECT_VALUE = 'auto'
 
   const WILDCARD_EXAMPLES = [
-    { pattern: 'gpt-*', description: t('proxy.wildcardMappingDesc') },
-    { pattern: '*-turbo', description: t('proxy.wildcardMappingDesc') },
-    { pattern: 'claude-*-latest', description: t('proxy.wildcardMappingDesc') },
+    { pattern: 'gpt-*', description: t('proxy.wildcardExamplePrefix') },
+    { pattern: '*-turbo', description: t('proxy.wildcardExampleSuffix') },
+    { pattern: 'claude-*-latest', description: t('proxy.wildcardExampleMiddle') },
   ]
 
   useEffect(() => {
@@ -188,7 +188,7 @@ export function ModelMappingConfig({ onConfigChange }: ModelMappingConfigProps) 
     m.actualModel.toLowerCase().includes(searchQuery.toLowerCase())
   )
 
-  const handleOpenDialog = (mapping?: ModelMapping) => {
+  const handleOpenDialog = (mapping?: ModelMapping, prefillRequestModel?: string) => {
     if (mapping && DEFAULT_MODEL_MAPPING_KEYS.has(mapping.requestModel)) {
       return
     }
@@ -204,7 +204,7 @@ export function ModelMappingConfig({ onConfigChange }: ModelMappingConfigProps) 
     } else {
       setEditingMapping(null)
       setFormData({
-        requestModel: '',
+        requestModel: prefillRequestModel ?? '',
         actualModel: '',
         preferredProviderId: '',
         preferredAccountId: '',
@@ -620,7 +620,7 @@ export function ModelMappingConfig({ onConfigChange }: ModelMappingConfigProps) 
                   key={example.pattern}
                   className="text-xs bg-background px-2 py-1 rounded cursor-pointer hover:bg-background/80"
                   title={example.description}
-                  onClick={() => setFormData(prev => ({ ...prev, requestModel: example.pattern }))}
+                  onClick={() => handleOpenDialog(undefined, example.pattern)}
                 >
                   {example.pattern}
                 </code>
@@ -728,7 +728,7 @@ export function ModelMappingConfig({ onConfigChange }: ModelMappingConfigProps) 
               {t('common.cancel')}
             </Button>
             <Button onClick={handleSaveMapping}>
-              {editingMapping ? t('providers.updateSuccess') : t('common.add')}
+              {editingMapping ? t('common.save') : t('common.add')}
             </Button>
           </DialogFooter>
         </DialogContent>

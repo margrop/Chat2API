@@ -7,10 +7,12 @@ import { ModelList } from '@/components/models'
 import { ToolCallingPanel } from '@/components/models/ToolCallingPanel'
 import { ModelMappingConfig } from '@/components/proxy'
 import { useProxyStore } from '@/stores/proxyStore'
+import { useProvidersStore } from '@/stores/providersStore'
 
 export function Models() {
   const { t } = useTranslation()
   const { fetchAppConfig } = useProxyStore()
+  const { setProviders, setAccounts } = useProvidersStore()
   const [searchParams, setSearchParams] = useSearchParams()
   const tabFromUrl = searchParams.get('tab')
   const [activeTab, setActiveTab] = useState(tabFromUrl || 'list')
@@ -19,8 +21,19 @@ export function Models() {
   useEffect(() => {
     if (hasLoadedRef.current) return
     hasLoadedRef.current = true
-    fetchAppConfig()
-  }, [fetchAppConfig])
+    void fetchAppConfig()
+    Promise.all([
+      window.electronAPI?.providers?.getAll?.(),
+      window.electronAPI?.accounts?.getAll?.(),
+    ])
+      .then(([providersData, accountsData]) => {
+        if (Array.isArray(providersData)) setProviders(providersData)
+        if (Array.isArray(accountsData)) setAccounts(accountsData)
+      })
+      .catch((error) => {
+        console.error('Failed to load providers/accounts for Models page:', error)
+      })
+  }, [fetchAppConfig, setProviders, setAccounts])
 
   useEffect(() => {
     if (tabFromUrl && ['list', 'mapping', 'prompts'].includes(tabFromUrl)) {
