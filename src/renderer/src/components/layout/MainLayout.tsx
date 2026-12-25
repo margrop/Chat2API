@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
+import { Chat2ApiMigrationBanner } from '@/components/migration/Chat2ApiMigrationBanner'
 
 export function MainLayout() {
   return (
@@ -13,6 +14,7 @@ export function MainLayout() {
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
         <main className="flex-1 overflow-auto p-6">
+          <Chat2ApiMigrationBanner />
           <Outlet />
         </main>
       </div>

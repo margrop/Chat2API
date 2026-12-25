@@ -46,6 +46,15 @@ import { normalizeRequestLogConfig } from '../requestLogs/types'
 import { normalizeToolCallingConfig } from '../../shared/toolCalling'
 import { AppLogManager } from '../appLogs/manager'
 import type { AppLogFilter } from '../appLogs/types'
+import {
+  detectLegacyChat2Api as detectLegacyChat2ApiStore,
+  runLegacyChat2ApiMigration,
+} from './migration/chat2api'
+import type {
+  LegacyChat2ApiDetectionResult,
+  LegacyChat2ApiMigrationOptions,
+  LegacyChat2ApiMigrationResult,
+} from '../../shared/types'
 
 // Dynamically import electron-store (ESM module)
 let Store: any = null
@@ -1955,6 +1964,56 @@ class StoreManager {
       statistics,
       userModelOverrides,
     }
+  }
+
+  /**
+   * Apply migrated user model overrides safely
+   */
+  applyMigratedUserModelOverrides(overrides: UserModelOverrides): void {
+    this.ensureInitialized()
+    this.setUserModelOverrides(overrides)
+  }
+
+  /**
+   * Attempt safeStorage decryption for a single credential value during migration
+   */
+  tryDecryptSafeStorageValue(value: string): { decrypted: string; wasEncrypted: boolean; failed: boolean } {
+    try {
+      const electron = getElectronModule()
+      if (!electron?.safeStorage?.isEncryptionAvailable()) {
+        return { decrypted: value, wasEncrypted: false, failed: false }
+      }
+      if (!value || !/^[A-Za-z0-9+/=]+$/.test(value) || value.length < 16) {
+        return { decrypted: value, wasEncrypted: false, failed: false }
+      }
+      const buffer = Buffer.from(value, 'base64')
+      const decrypted = electron.safeStorage.decryptString(buffer)
+      return { decrypted, wasEncrypted: true, failed: false }
+    } catch {
+      return { decrypted: value, wasEncrypted: false, failed: true }
+    }
+  }
+
+  /**
+   * Detect legacy Chat2API data directory or uploaded data.json (read-only)
+   */
+  detectLegacyChat2Api(options?: {
+    sourceDir?: string
+    rawDataBase64?: string
+    encryptionKey?: string
+  }): LegacyChat2ApiDetectionResult {
+    this.ensureInitialized()
+    return detectLegacyChat2ApiStore(this, options)
+  }
+
+  /**
+   * Migrate data from legacy Chat2API into the current Quota2API store
+   */
+  migrateFromLegacyChat2Api(
+    options?: LegacyChat2ApiMigrationOptions
+  ): LegacyChat2ApiMigrationResult {
+    this.ensureInitialized()
+    return runLegacyChat2ApiMigration(this, options)
   }
 
   /**

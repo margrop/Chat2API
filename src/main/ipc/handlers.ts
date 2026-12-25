@@ -304,6 +304,37 @@ export async function registerCoreHandlers(
     storeManager.clearAll()
   })
 
+  registerHandle(
+    IpcChannels.MIGRATION_DETECT_CHAT2API,
+    async (options?: { sourceDir?: string; rawDataBase64?: string; encryptionKey?: string }) => {
+      return storeManager.detectLegacyChat2Api(options)
+    }
+  )
+
+  registerHandle(
+    IpcChannels.MIGRATION_RUN_CHAT2API,
+    async (options?: {
+      sourceDir?: string
+      rawDataBase64?: string
+      encryptionKey?: string
+      mode?: 'merge' | 'overwrite'
+      includeAccounts?: boolean
+      includeProviders?: boolean
+      includeConfig?: boolean
+      includeSystemPrompts?: boolean
+      includeStatistics?: boolean
+      includeUserModelOverrides?: boolean
+    }) => {
+      const result = storeManager.migrateFromLegacyChat2Api(options)
+      if (result.success && result.imported.configApplied) {
+        const updatedConfig = storeManager.getConfig()
+        outboundProxyPool.configure(updatedConfig.outboundProxyPool)
+        transport.broadcast(IpcChannels.CONFIG_CHANGED, updatedConfig)
+      }
+      return result
+    }
+  )
+
   registerHandle(IpcChannels.PROVIDERS_GET_ALL, async (): Promise<Provider[]> => {
     return ProviderManager.getAll()
   })

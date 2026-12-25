@@ -139,6 +139,10 @@ export const IpcChannels = {
   HEALTH_CHECK_GET_REPORT: 'healthCheck:getReport',
   HEALTH_CHECK_RUN_NOW: 'healthCheck:runNow',
   HEALTH_CHECK_TEST_WEBHOOK: 'healthCheck:testWebhook',
+
+  // Legacy Chat2API Migration
+  MIGRATION_DETECT_CHAT2API: 'migration:detectChat2Api',
+  MIGRATION_RUN_CHAT2API: 'migration:runChat2Api',
 } as const
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels]
