@@ -18,14 +18,12 @@ import { Check, Plus, ArrowRight, Loader2, ExternalLink, AlertCircle, CheckCircl
 import type { BuiltinProviderConfig, ProviderVendor } from '@/types/electron'
 import { CurlImportPanel, WebOAuthCallbackPanel } from './WebOAuthAndCurlPanel'
 import { cn } from '@/lib/utils'
-import deepseekIcon from '@/assets/providers/deepseek.svg'
-import glmIcon from '@/assets/providers/glm.svg'
-import kimiIcon from '@/assets/providers/kimi.svg'
-import mimoIcon from '@/assets/providers/mimo.svg'
-import minimaxIcon from '@/assets/providers/minimax.svg'
-import perplexityIcon from '@/assets/providers/perplexity.svg'
-import qwenIcon from '@/assets/providers/qwen.svg'
-import zaiIcon from '@/assets/providers/zai.svg'
+import {
+  PROVIDER_ICONS,
+  isOAuthSupportedProvider,
+  mapOAuthCredentials,
+  getCredentialFieldTranslation,
+} from '@/lib/providerHelpers'
 
 interface AddProviderDialogProps {
   open: boolean
@@ -45,118 +43,6 @@ interface AddProviderDialogProps {
   }>
 }
 
-const providerIcons: Record<string, string> = {
-  deepseek: deepseekIcon,
-  glm: glmIcon,
-  kimi: kimiIcon,
-  mimo: mimoIcon,
-  minimax: minimaxIcon,
-  perplexity: perplexityIcon,
-  qwen: qwenIcon,
-  'qwen-ai': qwenIcon,
-  zai: zaiIcon,
-}
-
-function mapOAuthCredentials(providerId: string | undefined, credentials: Record<string, string>): Record<string, string> {
-  if (!providerId) {
-    console.log('[mapOAuthCredentials] No providerId, returning as-is')
-    return credentials
-  }
-
-  const credentialKeyMap: Record<string, string> = {
-    'glm': 'chatglm_refresh_token',
-    'deepseek': 'userToken',
-    'qwen': 'tongyi_sso_ticket',
-    'qwen-ai': 'token',
-    'zai': 'token',
-    'perplexity': '__Secure-next-auth.session-token',
-    'modelscope': 'm_session_id',
-    'workbuddy': 'accessToken',
-    'doubao': 'sessionid',
-  }
-
-  const providerFieldNames: Record<string, string> = {
-    'glm': 'refresh_token',
-    'deepseek': 'token',
-    'qwen': 'ticket',
-    'qwen-ai': 'token',
-    'zai': 'token',
-    'perplexity': 'sessionToken',
-    'modelscope': 'cookie',
-    'workbuddy': 'token',
-    'doubao': 'cookie',
-  }
-
-  const oauthKey = credentialKeyMap[providerId]
-  if (oauthKey && credentials[oauthKey]) {
-    const fieldName = providerFieldNames[providerId]
-    if (fieldName) {
-      let tokenValue = credentials[oauthKey]
-      if (providerId === 'deepseek' && tokenValue && tokenValue.startsWith('{') && tokenValue.endsWith('}')) {
-        try {
-          const parsed = JSON.parse(tokenValue)
-          if (parsed.value) {
-            tokenValue = parsed.value
-          }
-        } catch (e) {
-          console.error('[mapOAuthCredentials] Error parsing JSON token:', e)
-        }
-      }
-      console.log('[mapOAuthCredentials] Mapped', oauthKey, 'to', fieldName)
-      return { [fieldName]: tokenValue }
-    }
-  }
-
-  if (providerId === 'kimi') {
-    const kimiToken = credentials.token || credentials['kimi-auth'] || credentials.access_token || credentials.accessToken
-    if (kimiToken) {
-      return { token: kimiToken }
-    }
-  }
-
-  if (providerId === 'perplexity' && credentials['__Secure-next-auth.session-token']) {
-    console.log('[mapOAuthCredentials] Mapped Perplexity secure token')
-    return { sessionToken: credentials['__Secure-next-auth.session-token'] }
-  }
-  if (providerId === 'perplexity' && credentials['next-auth.session-token']) {
-    console.log('[mapOAuthCredentials] Mapped Perplexity session token')
-    return { sessionToken: credentials['next-auth.session-token'] }
-  }
-
-  if (providerId === 'mimo') {
-    console.log('[mapOAuthCredentials] Processing Mimo credentials')
-    const result: Record<string, string> = {}
-    
-    if (credentials['serviceToken']) {
-      result['service_token'] = credentials['serviceToken']
-      console.log('[mapOAuthCredentials] Mapped serviceToken -> service_token')
-    } else if (credentials['service_token']) {
-      result['service_token'] = credentials['service_token']
-      console.log('[mapOAuthCredentials] Using existing service_token')
-    }
-    
-    if (credentials['userId']) {
-      result['user_id'] = credentials['userId']
-      console.log('[mapOAuthCredentials] Mapped userId -> user_id')
-    } else if (credentials['user_id']) {
-      result['user_id'] = credentials['user_id']
-      console.log('[mapOAuthCredentials] Using existing user_id')
-    }
-    
-    if (credentials['xiaomichatbot_ph']) {
-      result['ph_token'] = credentials['xiaomichatbot_ph']
-      console.log('[mapOAuthCredentials] Mapped xiaomichatbot_ph -> ph_token')
-    } else if (credentials['ph_token']) {
-      result['ph_token'] = credentials['ph_token']
-      console.log('[mapOAuthCredentials] Using existing ph_token')
-    }
-    
-    return result
-  }
-
-  console.log('[mapOAuthCredentials] No special mapping needed, returning as-is')
-  return credentials
-}
 
 export function AddProviderDialog({
   open,
@@ -229,7 +115,7 @@ export function AddProviderDialog({
     ? providers.find((p) => p.id === selectedProvider) 
     : null
 
-  const supportsOAuth = selectedProviderData && ['deepseek', 'glm', 'kimi', 'mimo', 'minimax', 'qwen', 'qwen-ai', 'zai', 'perplexity'].includes(selectedProviderData.id)
+  const supportsOAuth = isOAuthSupportedProvider(selectedProviderData?.id)
 
   const toggleModelExpansion = (providerId: string) => {
     setExpandedModels(prev => {
@@ -421,102 +307,7 @@ export function AddProviderDialog({
     return (
       <div className="space-y-4">
         {credentialFields.map((field) => {
-          const getFieldTranslation = () => {
-            const translations: Record<string, Record<string, { label: string; placeholder: string; helpText: string }>> = {
-              deepseek: {
-                token: {
-                  label: t('deepseek.userToken'),
-                  placeholder: t('deepseek.userTokenPlaceholder'),
-                  helpText: t('deepseek.userTokenHelp'),
-                },
-              },
-              glm: {
-                refresh_token: {
-                  label: t('glm.refreshToken'),
-                  placeholder: t('glm.refreshTokenPlaceholder'),
-                  helpText: t('glm.refreshTokenHelp'),
-                },
-              },
-              kimi: {
-                token: {
-                  label: t('kimi.accessToken'),
-                  placeholder: t('kimi.accessTokenPlaceholder'),
-                  helpText: t('kimi.accessTokenHelp'),
-                },
-              },
-              minimax: {
-                token: {
-                  label: t('minimax.token'),
-                  placeholder: t('minimax.tokenPlaceholder'),
-                  helpText: t('minimax.tokenHelp'),
-                },
-                realUserID: {
-                  label: t('minimax.realUserID'),
-                  placeholder: t('minimax.realUserIDPlaceholder'),
-                  helpText: t('minimax.realUserIDHelp'),
-                },
-              },
-              qwen: {
-                ticket: {
-                  label: t('qwen.ssoTicket'),
-                  placeholder: t('qwen.ssoTicketPlaceholder'),
-                  helpText: t('qwen.ssoTicketHelp'),
-                },
-              },
-              'qwen-ai': {
-                token: {
-                  label: t('qwen-ai.token'),
-                  placeholder: t('qwen-ai.tokenPlaceholder'),
-                  helpText: t('qwen-ai.tokenHelp'),
-                },
-                cookies: {
-                  label: t('qwen-ai.cookies'),
-                  placeholder: t('qwen-ai.cookiesPlaceholder'),
-                  helpText: t('qwen-ai.cookiesHelp'),
-                },
-              },
-              zai: {
-                token: {
-                  label: t('zai.token'),
-                  placeholder: t('zai.tokenPlaceholder'),
-                  helpText: t('zai.tokenHelp'),
-                },
-              },
-              mimo: {
-                service_token: {
-                  label: t('mimo.serviceToken'),
-                  placeholder: t('mimo.serviceTokenPlaceholder'),
-                  helpText: t('mimo.serviceTokenHelp'),
-                },
-                user_id: {
-                  label: t('mimo.userId'),
-                  placeholder: t('mimo.userIdPlaceholder'),
-                  helpText: t('mimo.userIdHelp'),
-                },
-                ph_token: {
-                  label: t('mimo.phToken'),
-                  placeholder: t('mimo.phTokenPlaceholder'),
-                  helpText: t('mimo.phTokenHelp'),
-                },
-              },
-              perplexity: {
-                sessionToken: {
-                  label: t('perplexity.sessionToken'),
-                  placeholder: t('perplexity.sessionTokenPlaceholder'),
-                  helpText: t('perplexity.sessionTokenHelp'),
-                },
-              },
-            }
-
-            const providerTranslations = translations[selectedProviderData.id]
-            if (providerTranslations && providerTranslations[field.name]) {
-              return providerTranslations[field.name]
-            }
-
-            return { label: field.label, placeholder: field.placeholder, helpText: field.helpText }
-          }
-
-          const translated = getFieldTranslation()
+          const translated = getCredentialFieldTranslation(selectedProviderData?.id, field, t)
           const isPasswordField = field.type === 'password'
           const isVisible = visibleFields[field.name]
           const isCopied = copiedFields[field.name]
@@ -632,9 +423,8 @@ export function AddProviderDialog({
     <Tabs defaultValue="builtin" className="mt-4">
       <TabsList className="grid w-full grid-cols-2">
         <TabsTrigger value="builtin">{t('providers.builtinProviders')}</TabsTrigger>
-        <TabsTrigger value="custom" disabled className="gap-1">
+        <TabsTrigger value="custom" className="gap-1">
           {t('providers.customProviders')}
-          <span className="text-[10px] text-muted-foreground">({t('providers.customProviderNotSupported')})</span>
         </TabsTrigger>
       </TabsList>
 
@@ -661,9 +451,9 @@ export function AddProviderDialog({
                 >
                   <div className="flex items-start gap-3 flex-1 min-w-0">
                     <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center overflow-hidden flex-shrink-0">
-                      {providerIcons[provider.id] ? (
+                      {PROVIDER_ICONS[provider.id] ? (
                         <img 
-                          src={providerIcons[provider.id]} 
+                          src={PROVIDER_ICONS[provider.id]} 
                           alt={provider.name}
                           className="h-8 w-8 object-contain"
                         />
@@ -752,9 +542,9 @@ export function AddProviderDialog({
     <div className="mt-4 space-y-4">
       <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
         <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center overflow-hidden">
-          {providerIcons[selectedProviderData?.id || ''] ? (
+          {PROVIDER_ICONS[selectedProviderData?.id || ''] ? (
             <img 
-              src={providerIcons[selectedProviderData?.id || '']} 
+              src={PROVIDER_ICONS[selectedProviderData?.id || '']} 
               alt={selectedProviderData?.name || ''}
               className="h-8 w-8 object-contain"
             />

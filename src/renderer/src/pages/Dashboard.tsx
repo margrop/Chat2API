@@ -9,6 +9,7 @@ import {
   RequestChart,
   QuickActions,
   RecentActivity,
+  OnboardingCard,
 } from '@/components/dashboard'
 import { useDashboardStore } from '@/stores/dashboardStore'
 import { useSettingsStore } from '@/stores/settingsStore'
@@ -160,6 +161,17 @@ export function Dashboard() {
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-600 dark:border-red-800 dark:bg-red-950 dark:text-red-400">
           {proxyActionError || error}
         </div>
+      )}
+
+      {stats.activeAccounts === 0 && (
+        <OnboardingCard
+          activeAccounts={stats.activeAccounts}
+          proxyRunning={proxyStatus?.isRunning ?? proxyEnabled}
+          proxyHost={proxyStatus?.host}
+          proxyPort={proxyStatus?.port}
+          onAddAccount={handleAddAccount}
+          onToggleProxy={handleToggleProxy}
+        />
       )}
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

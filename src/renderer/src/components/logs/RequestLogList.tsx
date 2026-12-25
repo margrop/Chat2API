@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { List, type RowComponentProps } from 'react-window'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   Dialog,
@@ -14,7 +16,7 @@ import {
 } from '@/components/ui/dialog'
 import { RequestLogDetail } from './RequestLogDetail'
 import { RequestLogStats } from './RequestLogStats'
-import { Trash2 } from 'lucide-react'
+import { Search, Trash2 } from 'lucide-react'
 
 interface RequestLogEntry {
   id: string
@@ -50,6 +52,7 @@ interface RequestLogStatsData {
 
 interface RowProps {
   logs: RequestLogEntry[]
+  highlightId: string | null
   onSelectLog: (log: RequestLogEntry) => void
 }
 
@@ -81,7 +84,13 @@ export function RequestLogList() {
   const [logs, setLogs] = useState<RequestLogEntry[]>([])
   const [stats, setStats] = useState<RequestLogStatsData | null>(null)
   const [selectedLog, setSelectedLog] = useState<RequestLogEntry | null>(null)
+  const [searchParams] = useSearchParams()
+  const highlightId = searchParams.get('highlight')
+  const highlightedOpenedRef = useRef<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<'all' | 'success' | 'error'>('all')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [providerFilter, setProviderFilter] = useState<string>('all')
+  const [modelFilter, setModelFilter] = useState<string>('all')
   const [isLoading, setIsLoading] = useState(true)
   const [showClearDialog, setShowClearDialog] = useState(false)
   const logsRef = useRef<RequestLogEntry[]>([])
@@ -152,19 +161,74 @@ export function RequestLogList() {
     return () => clearInterval(interval)
   }, [refreshLogs])
 
+  const providerOptions = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const log of logs) {
+      const id = log.providerId || log.providerName
+      if (id) map.set(id, log.providerName || id)
+    }
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }))
+  }, [logs])
+
+  const modelOptions = useMemo(() => {
+    const set = new Set<string>()
+    for (const log of logs) {
+      if (log.model) set.add(log.model)
+    }
+    return Array.from(set).sort()
+  }, [logs])
+
+  const filteredLogs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return logs.filter((log) => {
+      if (providerFilter !== 'all') {
+        const pid = log.providerId || log.providerName || ''
+        if (pid !== providerFilter) return false
+      }
+      if (modelFilter !== 'all' && log.model !== modelFilter) {
+        return false
+      }
+      if (q) {
+        const haystack = [
+          log.model,
+          log.actualModel,
+          log.providerName,
+          log.providerId,
+          log.accountName,
+          log.errorMessage,
+          log.id,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        if (!haystack.includes(q)) return false
+      }
+      return true
+    })
+  }, [logs, providerFilter, modelFilter, searchQuery])
+
+  useEffect(() => {
+    if (!highlightId || highlightedOpenedRef.current === highlightId) return
+    const matched = logs.find((entry) => entry.id === highlightId)
+    if (matched) {
+      highlightedOpenedRef.current = highlightId
+      setSelectedLog(matched)
+    }
+  }, [highlightId, logs])
+
   useEffect(() => {
     const updateSize = () => {
       if (containerRef.current) {
         setContainerSize({
           width: containerRef.current.clientWidth,
-          height: Math.max(100, Math.min(600, logs.length * ITEM_HEIGHT)),
+          height: Math.max(100, Math.min(600, filteredLogs.length * ITEM_HEIGHT)),
         })
       }
     }
     updateSize()
     window.addEventListener('resize', updateSize)
     return () => window.removeEventListener('resize', updateSize)
-  }, [logs.length])
+  }, [filteredLogs.length])
 
   const handleClearLogs = async () => {
     await window.electronAPI?.requestLogs?.clear()
@@ -179,7 +243,7 @@ export function RequestLogList() {
   }, [])
 
   const RowComponent = useCallback(
-    ({ index, style, logs: rowLogs, onSelectLog }: RowComponentProps<RowProps>): ReactElement | null => {
+    ({ index, style, logs: rowLogs, highlightId: activeHighlightId, onSelectLog }: RowComponentProps<RowProps>): ReactElement | null => {
       const log = rowLogs[index]
       if (!log) return null
 
@@ -189,7 +253,7 @@ export function RequestLogList() {
           className="px-2 pb-2"
           onClick={() => onSelectLog(log)}
         >
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/30 hover:bg-muted/50 cursor-pointer transition-colors h-[68px]">
+          <div className={`flex items-center gap-3 p-3 rounded-lg bg-muted/30 hover:bg-muted/50 cursor-pointer transition-colors h-[68px] ${activeHighlightId === log.id ? 'ring-2 ring-primary bg-primary/10' : ''}`}>
             <Badge variant="outline" className={getStatusColor(log.status, log.statusCode)}>
               {log.statusCode}
             </Badge>
@@ -224,23 +288,55 @@ export function RequestLogList() {
   )
 
   const rowProps = useMemo<RowProps>(() => ({
-    logs,
+    logs: filteredLogs,
+    highlightId,
     onSelectLog: handleSelectLog,
-  }), [logs, handleSelectLog])
+  }), [filteredLogs, highlightId, handleSelectLog])
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-4">
-          <h2 className="text-lg font-semibold">{t('logs.requestLogs')}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-lg font-semibold mr-2">{t('logs.requestLogs')}</h2>
+          <div className="relative w-56">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('logs.searchPlaceholder')}
+              className="h-9 pl-8 text-xs"
+            />
+          </div>
           <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as 'all' | 'success' | 'error')}>
-            <SelectTrigger className="w-32">
+            <SelectTrigger className="w-28 h-9">
               <SelectValue placeholder={t('logs.filter')} />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t('logs.all')}</SelectItem>
               <SelectItem value="success">{t('common.success')}</SelectItem>
               <SelectItem value="error">{t('common.error')}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={providerFilter} onValueChange={setProviderFilter}>
+            <SelectTrigger className="w-36 h-9">
+              <SelectValue placeholder={t('logs.allProviders')} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t('logs.allProviders')}</SelectItem>
+              {providerOptions.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={modelFilter} onValueChange={setModelFilter}>
+            <SelectTrigger className="w-40 h-9">
+              <SelectValue placeholder={t('logs.allModels')} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t('logs.allModels')}</SelectItem>
+              {modelOptions.map((m) => (
+                <SelectItem key={m} value={m}>{m}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
@@ -261,14 +357,14 @@ export function RequestLogList() {
           <div className="flex items-center justify-center h-32 text-muted-foreground">
             {t('common.loading')}
           </div>
-        ) : logs.length === 0 ? (
+        ) : filteredLogs.length === 0 ? (
           <div className="flex items-center justify-center h-32 text-muted-foreground">
             {t('logs.noRequestLogs')}
           </div>
         ) : (
           <List
             rowComponent={RowComponent}
-            rowCount={logs.length}
+            rowCount={filteredLogs.length}
             rowHeight={ITEM_HEIGHT}
             rowProps={rowProps}
             style={{

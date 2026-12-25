@@ -414,6 +414,7 @@ export interface SystemPrompt {
 }
 
 export interface SessionConfig {
+  mode?: 'single' | 'multi'
   sessionTimeout: number
   maxMessagesPerSession: number
   deleteAfterTimeout: boolean
