@@ -224,7 +224,8 @@ export class GLMAdapter {
       })
       fileData = Buffer.from(response.data)
       const rawName = path.basename(fileUrl.split('?')[0])
-      mimeType = response.headers['content-type']?.split(';')[0]?.trim() || mime.lookup(rawName) || 'application/octet-stream'
+      const contentTypeHeader = response.headers['content-type']
+      mimeType = (typeof contentTypeHeader === 'string' ? contentTypeHeader.split(';')[0]?.trim() : '') || mime.lookup(rawName) || 'application/octet-stream'
       const ext = mime.extension(mimeType) || 'bin'
       filename = rawName && rawName.includes('.') ? rawName : `${uuid()}.${ext}`
     }
