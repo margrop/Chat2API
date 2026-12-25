@@ -140,13 +140,22 @@ ManifestVersion: 1.9.0
 PackageIdentifier: ${id}
 PackageVersion: ${version}
 InstallerType: nullsoft
-Scope: user
 UpgradeBehavior: install
 ReleaseDate: ${dateStr}
 Installers:
   - Architecture: x64
+    Scope: user
     InstallerUrl: ${installerUrl}
     InstallerSha256: ${shaUpper}
+    InstallerSwitches:
+      Custom: /currentuser
+  - Architecture: x64
+    Scope: machine
+    InstallerUrl: ${installerUrl}
+    InstallerSha256: ${shaUpper}
+    InstallerSwitches:
+      Custom: /allusers
+    ElevationRequirement: elevationRequired
 ManifestType: installer
 ManifestVersion: 1.9.0
 `
