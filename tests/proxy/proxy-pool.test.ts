@@ -4,19 +4,24 @@ import { OutboundProxyPool, parseProxyUrlList } from '../../src/main/proxy/utils
 
 describe('Outbound Multi-Proxy Pool', () => {
   it('parses valid HTTP/HTTPS/SOCKS5 proxy URLs and filters invalid entries', () => {
-    const urls = parseProxyUrlList(`
+    const urlsDefault = parseProxyUrlList(`
       socks5://warp:1080,
       http://user:pass@10.0.0.2:7890/
+      http://169.254.169.254:80/
       https://proxy.example.com:8443
       ftp://invalid.example.com:21
       not-a-url
       socks5://warp:1080
     `)
-    assert.deepEqual(urls, [
+    assert.deepEqual(urlsDefault, [
       'socks5://warp:1080',
-      'http://user:pass@10.0.0.2:7890',
       'https://proxy.example.com:8443',
     ])
+    const urlsWithPrivate = parseProxyUrlList(
+      'http://user:pass@10.0.0.2:7890/',
+      { allowPrivateNetwork: true },
+    )
+    assert.deepEqual(urlsWithPrivate, ['http://user:pass@10.0.0.2:7890'])
   })
 
   it('rotates proxies via round-robin and skips proxies in failure cooldown', () => {

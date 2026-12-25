@@ -7,6 +7,8 @@
 import { TOKEN_EXTRACTION_CONFIGS } from './tokenExtractionConfig'
 import type { ProviderType } from './types'
 
+export const MAX_CURL_INPUT_LENGTH = 64 * 1024
+
 export interface ParsedCurl {
   url: string
   host: string
@@ -169,6 +171,9 @@ function tokenizeCommand(command: string): string[] {
 }
 
 export function parseCurlCommand(rawInput: string): ParsedCurl {
+  if (typeof rawInput === 'string' && rawInput.length > MAX_CURL_INPUT_LENGTH) {
+    throw new Error(`cURL input exceeds maximum length of ${MAX_CURL_INPUT_LENGTH} bytes`)
+  }
   const trimmed = (rawInput || '').trim()
   if (!trimmed) {
     return { url: '', host: '', headers: {}, cookies: {}, rawCookieHeader: '' }
@@ -662,6 +667,15 @@ export function parseCurlForProvider(
   rawCurl: string,
   expectedProviderType?: ProviderType
 ): CredentialExtractionResult {
+  if (typeof rawCurl === 'string' && rawCurl.length > MAX_CURL_INPUT_LENGTH) {
+    return {
+      success: false,
+      credentials: {},
+      detectedFields: [],
+      missingFields: [],
+      error: `cURL input exceeds maximum allowed length (${MAX_CURL_INPUT_LENGTH} bytes).`,
+    }
+  }
   const parsed = parseCurlCommand(rawCurl)
   const detectedProviderType = detectProviderTypeFromHost(parsed.host || parsed.url)
   const targetProvider = expectedProviderType || detectedProviderType

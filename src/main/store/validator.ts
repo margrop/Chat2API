@@ -4,6 +4,7 @@
  */
 
 import axios, { AxiosError } from 'axios'
+import { validateOutboundUrl } from '../utils/outboundUrlValidator'
 import { Provider, ValidationResult, AuthType } from './types'
 import { ProviderChecker } from '../providers/checker'
 
@@ -301,7 +302,7 @@ class ChatGPTWebValidator implements Validator {
  * Generic Token Validator
  * Used for simple validation of custom providers
  */
-class GenericTokenValidator implements Validator {
+export class GenericTokenValidator implements Validator {
   private apiEndpoint: string
   private headers: Record<string, string>
 
@@ -317,6 +318,15 @@ class GenericTokenValidator implements Validator {
       return {
         valid: false,
         error: 'Missing authentication token',
+        validatedAt: Date.now(),
+      }
+    }
+    
+    const endpointCheck = await validateOutboundUrl(this.apiEndpoint)
+    if (!endpointCheck.valid) {
+      return {
+        valid: false,
+        error: endpointCheck.error || 'Blocked API endpoint',
         validatedAt: Date.now(),
       }
     }

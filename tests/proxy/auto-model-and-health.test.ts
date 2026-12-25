@@ -194,7 +194,16 @@ test('AccountHealthManager.sendTestWebhook validates URL protocol and delivers J
   const address = server.address()
   assert.ok(address && typeof address === 'object')
 
+  const prevAllow = process.env.QUOTA2API_ALLOW_PRIVATE_NETWORK
   try {
+    delete process.env.QUOTA2API_ALLOW_PRIVATE_NETWORK
+    const blockedLocal = await accountHealthManager.sendTestWebhook(
+      `http://127.0.0.1:${address.port}/webhook`,
+      'my-test-secret'
+    )
+    assert.equal(blockedLocal.success, false)
+
+    process.env.QUOTA2API_ALLOW_PRIVATE_NETWORK = 'true'
     const res = await accountHealthManager.sendTestWebhook(
       `http://127.0.0.1:${address.port}/webhook`,
       'my-test-secret'
@@ -205,6 +214,8 @@ test('AccountHealthManager.sendTestWebhook validates URL protocol and delivers J
     assert.equal(receivedBody?.event, 'quota2api.account_health_test')
     assert.ok(typeof receivedBody?.text === 'string' && receivedBody.text.includes('Quota2API'))
   } finally {
+    if (prevAllow === undefined) delete process.env.QUOTA2API_ALLOW_PRIVATE_NETWORK
+    else process.env.QUOTA2API_ALLOW_PRIVATE_NETWORK = prevAllow
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })
