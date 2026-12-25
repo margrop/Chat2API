@@ -395,6 +395,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   }
 
   const proxyHandler = proxyServer.getRequestCallback()
+  const MAX_SSE_CLIENTS = 100
+  const MAX_SSE_CLIENT_BACKLOG_BYTES = 256 * 1024
   const sseClients = new Set<ServerResponse>()
   const oauthCallbackSessions = new Map<string, WebOAuthSession>()
 
@@ -411,6 +413,15 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
     if (sseClients.size === 0) return
     const frame = `data: ${JSON.stringify({ channel, args })}\n\n`
     for (const client of sseClients) {
+      if (client.writableEnded || client.destroyed || client.writableLength > MAX_SSE_CLIENT_BACKLOG_BYTES) {
+        sseClients.delete(client)
+        try {
+          client.end()
+        } catch {
+          // ignore cleanup errors
+        }
+        continue
+      }
       try {
         client.write(frame)
       } catch {
@@ -736,6 +747,10 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       }
 
       if (req.method === 'GET' && pathname === '/api/web/events') {
+        if (sseClients.size >= MAX_SSE_CLIENTS) {
+          sendJson(res, 503, { ok: false, error: 'Too many active event stream connections' })
+          return
+        }
         res.writeHead(200, {
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',

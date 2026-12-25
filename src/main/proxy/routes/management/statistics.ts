@@ -126,8 +126,10 @@ interface LogsQueryParams {
 router.get('/logs', async (ctx: Context) => {
   try {
     const query = ctx.query as LogsQueryParams
-    const page = Math.max(1, parseInt(query.page || '1', 10))
-    const limit = Math.min(200, Math.max(1, parseInt(query.limit || '50', 10)))
+    const parsedPage = parseInt(query.page || '1', 10)
+    const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1
+    const parsedLimit = parseInt(query.limit || '50', 10)
+    const limit = Number.isFinite(parsedLimit) ? Math.min(200, Math.max(1, parsedLimit)) : 50
     const level = query.level
     const logType = query.type || 'request'
 

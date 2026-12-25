@@ -135,7 +135,7 @@ test('DeepSeek feature aliases are seeded as global model mappings', () => {
   assert.equal(DEFAULT_DEEPSEEK_MODEL_MAPPINGS['DeepSeek-R1-Search'], undefined)
 })
 
-test('built-in model mappings are restored and cannot be replaced by custom config', () => {
+test('built-in model mappings are seeded once and can be edited or deleted by users', () => {
   assert.equal(isDefaultModelMapping('deepseek-v4.1-flash-search'), true)
   assert.equal(isDefaultModelMapping('deepseek-v4-flash-search'), false)
   assert.equal(isDefaultModelMapping('deepseek-chat'), false)
@@ -144,7 +144,7 @@ test('built-in model mappings are restored and cannot be replaced by custom conf
     normalizeModelMappingsWithDefaults({
       'deepseek-v4.1-flash-search': {
         requestModel: 'deepseek-v4.1-flash-search',
-        actualModel: 'tampered',
+        actualModel: 'custom-target',
         preferredProviderId: 'custom',
       },
       'deepseek-v4-flash-search': {
@@ -155,9 +155,29 @@ test('built-in model mappings are restored and cannot be replaced by custom conf
         requestModel: 'custom-alias',
         actualModel: 'deepseek-v4.1-flash',
       },
-    }),
+    }, false),
     {
       ...createDefaultModelMappings(),
+      'deepseek-v4.1-flash-search': {
+        requestModel: 'deepseek-v4.1-flash-search',
+        actualModel: 'custom-target',
+        preferredProviderId: 'custom',
+      },
+      'custom-alias': {
+        requestModel: 'custom-alias',
+        actualModel: 'deepseek-v4.1-flash',
+      },
+    },
+  )
+
+  assert.deepEqual(
+    normalizeModelMappingsWithDefaults({
+      'custom-alias': {
+        requestModel: 'custom-alias',
+        actualModel: 'deepseek-v4.1-flash',
+      },
+    }, true),
+    {
       'custom-alias': {
         requestModel: 'custom-alias',
         actualModel: 'deepseek-v4.1-flash',

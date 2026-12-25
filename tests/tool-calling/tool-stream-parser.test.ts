@@ -81,12 +81,12 @@ test('partial Quota2API start marker is reported as buffered so stream handlers 
   assert.equal(parser.isBuffering(), true)
 })
 
-test('text before tool call is preserved only before tool calling begins', () => {
+test('text before and trailing text after tool call in the same chunk are preserved', () => {
   const parser = new ToolStreamParser(plan('managed_xml'))
   const chunks = parser.push('before <tool_calls><invoke name="default_api:read_file"><parameter name="filePath">/tmp/a</parameter></invoke></tool_calls> after', baseChunk)
 
   assert.equal(chunks[0].choices[0].delta.content, 'before ')
-  assert.equal(chunks.some((chunk) => chunk.choices[0].delta.content === ' after'), false)
+  assert.equal(chunks.some((chunk) => chunk.choices[0].delta.content === ' after'), true)
 })
 
 test('invalid tool name is not emitted as a tool call', () => {

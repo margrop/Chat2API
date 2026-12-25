@@ -103,7 +103,7 @@ export async function registerCoreHandlers(
       oauthManager.setMainWindow(mainWindow)
     }
 
-    registerErrorRecoveryHandlers(transport, mainWindow)
+    registerErrorRecoveryHandlers(transport, mainWindow, options)
     return {
       startProxyServer: async () => false,
       stopProxyServer: async () => false,
@@ -1279,6 +1279,7 @@ export async function registerIpcHandlers(mainWindow: BrowserWindow | null): Pro
   const electronTransport: IpcRuntimeTransport = {
     isWeb: false,
     handle(channel, handler) {
+      ipcMain.removeHandler(channel)
       ipcMain.handle(channel, (_event, ...args) => handler(...args))
     },
     broadcast(channel, ...args) {
@@ -1332,12 +1333,14 @@ export function setProxyStatus(status: ProxyStatus): void {
 
 function registerErrorRecoveryHandlers(
   transport: IpcRuntimeTransport,
-  mainWindow: BrowserWindow | null
+  mainWindow: BrowserWindow | null,
+  options: RegisterCoreHandlersOptions = {}
 ): void {
   transport.handle(IpcChannels.STORE_RETRY_INIT, async (): Promise<{ success: boolean; error?: string }> => {
     try {
       await storeManager.initialize()
       if (!storeManager.hasInitializationError()) {
+        await registerCoreHandlers(transport, options)
         transport.broadcast(IpcChannels.STORE_INIT_ERROR, { message: null })
         return { success: true }
       }

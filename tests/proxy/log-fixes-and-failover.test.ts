@@ -62,7 +62,8 @@ test('isRetryableFailure stops retrying unrecoverable auth and 4xx errors', () =
 
 test('isAuthFailure accurately distinguishes auth failures from transient errors', () => {
   assert.equal(isAuthFailure(401, 'Unauthorized'), true)
-  assert.equal(isAuthFailure(403, 'Forbidden'), true)
+  assert.equal(isAuthFailure(403, 'Forbidden'), false)
+  assert.equal(isAuthFailure(403, 'Forbidden: invalid api key'), true)
   assert.equal(isAuthFailure(undefined, 'Failed to acquire token: Authorization Failed'), true)
   assert.equal(isAuthFailure(undefined, createAuthError('Custom auth failure')), true)
 
@@ -127,7 +128,7 @@ test('forwarder preserves error status on failure and extracts stream error bodi
   const failoverSource = readFileSync(resolve('src/main/proxy/utils/accountFailover.ts'), 'utf8')
 
   assert.match(forwarderSource, /status:\s*lastStatus/)
-  assert.match(forwarderSource, /if \(!isRetryableFailure\(lastStatus, lastError\)\) \{/)
+  assert.match(forwarderSource, /!isRetryableFailure\(lastStatus, lastError\)/)
   assert.match(forwarderSource, /await extractResponseErrorMessage\(response\)/)
   assert.doesNotMatch(forwarderSource, /let errorMessage = `HTTP \$\{response\.status\}`/)
 

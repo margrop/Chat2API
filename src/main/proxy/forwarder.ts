@@ -34,8 +34,10 @@ import {
   extractErrorMessage,
   extractErrorStatus,
   extractResponseErrorMessage,
+  isAuthFailure,
   isRetryableFailure,
 } from './utils/errorClassification'
+import { isRateLimitError } from './utils/modelCooldown'
 
 function shouldDeleteSession(): boolean {
   return sessionManager.shouldDeleteAfterChat()
@@ -58,7 +60,6 @@ type ProviderForwarder = {
  */
 export class RequestForwarder {
   private axiosInstance = (() => {
-    installOutboundProxyInterceptors(axios)
     const instance = axios.create({
       timeout: 120000,
       maxBodyLength: Infinity,
@@ -244,63 +245,63 @@ export class RequestForwarder {
     const maxRetries = config.retryCount
     const retryDelay = proxyStatusManager.getConfig().retryDelay || 5000
 
+    let modifiedRequest = request
+
+    if (config.contextManagement?.enabled && modifiedRequest.messages && modifiedRequest.messages.length > 0) {
+      try {
+        const summaryGenerator = this.createSummaryGenerator(
+          account,
+          provider,
+          actualModel,
+          context
+        )
+
+        const contextService = createContextManagementService(
+          config.contextManagement || {},
+          summaryGenerator
+        )
+
+        const originalCount = modifiedRequest.messages.length
+        const contextMessages: ContextChatMessage[] = modifiedRequest.messages.map(msg => ({
+          role: msg.role as 'user' | 'assistant' | 'system' | 'tool',
+          content: msg.content,
+          timestamp: Date.now(),
+        }))
+
+        const processResult = await contextService.process(contextMessages)
+
+        if (processResult.finalCount !== originalCount) {
+          console.log(
+            `[Forwarder] Context management applied: ${originalCount} -> ${processResult.finalCount} messages`
+          )
+
+          processResult.strategyResults.forEach(result => {
+            if (result.trimmed) {
+              console.log(
+                `[Forwarder] Strategy ${result.strategyName}: ${result.originalCount} -> ${result.processedCount} messages`
+              )
+            }
+          })
+
+          modifiedRequest = {
+            ...modifiedRequest,
+            messages: processResult.messages.map(msg => ({
+              role: msg.role,
+              content: msg.content,
+            })),
+          }
+        }
+      } catch (error) {
+        console.error('[Forwarder] Context management failed:', error)
+      }
+    }
+
     let lastError: string | undefined
     let lastStatus: number | undefined
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       if (attempt > 0) {
         await this.delay(retryDelay)
-      }
-
-      let modifiedRequest = request
-
-      if (config.contextManagement?.enabled && modifiedRequest.messages && modifiedRequest.messages.length > 0) {
-        try {
-          const summaryGenerator = this.createSummaryGenerator(
-            account,
-            provider,
-            actualModel,
-            context
-          )
-
-          const contextService = createContextManagementService(
-            config.contextManagement || {},
-            summaryGenerator
-          )
-
-          const originalCount = modifiedRequest.messages.length
-          const contextMessages: ContextChatMessage[] = modifiedRequest.messages.map(msg => ({
-            role: msg.role as 'user' | 'assistant' | 'system' | 'tool',
-            content: msg.content,
-            timestamp: Date.now(),
-          }))
-
-          const processResult = await contextService.process(contextMessages)
-
-          if (processResult.finalCount !== originalCount) {
-            console.log(
-              `[Forwarder] Context management applied: ${originalCount} -> ${processResult.finalCount} messages`
-            )
-
-            processResult.strategyResults.forEach(result => {
-              if (result.trimmed) {
-                console.log(
-                  `[Forwarder] Strategy ${result.strategyName}: ${result.originalCount} -> ${result.processedCount} messages`
-                )
-              }
-            })
-
-            modifiedRequest = {
-              ...modifiedRequest,
-              messages: processResult.messages.map(msg => ({
-                role: msg.role,
-                content: msg.content,
-              })),
-            }
-          }
-        } catch (error) {
-          console.error('[Forwarder] Context management failed:', error)
-        }
       }
 
       try {
@@ -313,14 +314,27 @@ export class RequestForwarder {
         lastError = result.error
         lastStatus = result.status ?? extractErrorStatus(result.error)
 
-        if (!isRetryableFailure(lastStatus, lastError)) {
+        // Immediately hand off 401/429 (auth/rate-limit) to account failover instead of retrying the same account
+        if (
+          lastStatus === 401 ||
+          lastStatus === 429 ||
+          isAuthFailure(lastStatus, lastError) ||
+          isRateLimitError(lastStatus, lastError) ||
+          !isRetryableFailure(lastStatus, lastError)
+        ) {
           break
         }
       } catch (error) {
         lastError = extractErrorMessage(error)
         lastStatus = extractErrorStatus(error)
 
-        if (!isRetryableFailure(lastStatus, error)) {
+        if (
+          lastStatus === 401 ||
+          lastStatus === 429 ||
+          isAuthFailure(lastStatus, error) ||
+          isRateLimitError(lastStatus, lastError) ||
+          !isRetryableFailure(lastStatus, error)
+        ) {
           break
         }
       }
@@ -366,7 +380,8 @@ export class RequestForwarder {
       const headers = this.buildHeaders(provider, account)
       const body = this.buildRequestBody(request, actualModel, account)
 
-      const axiosConfig: AxiosRequestConfig = {
+      const axiosConfig: AxiosRequestConfig & { __quota2apiProviderId?: string } = {
+        __quota2apiProviderId: provider.id,
         method: 'POST',
         url,
         headers,
@@ -1078,7 +1093,7 @@ export class RequestForwarder {
 
       const { response, conversationId, query } = await adapter.chatCompletion({
         model: actualModel,
-        originalModel: request.originalModel,
+        originalModel: request.model,
         messages: transformedRequest.messages as any,
         stream: transformedRequest.stream,
         temperature: transformedRequest.temperature,

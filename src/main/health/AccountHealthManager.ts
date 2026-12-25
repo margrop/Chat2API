@@ -21,6 +21,7 @@ import {
 import { ProviderChecker } from '../providers/checker'
 import { isSafeExternalUrl } from '../utils/safeExternalUrl'
 import { validateOutboundUrl } from '../utils/outboundUrlValidator'
+import { isAuthFailure, isRetryableFailure } from '../proxy/utils/errorClassification'
 
 const MIN_INTERVAL_MINUTES = 5
 const MAX_INTERVAL_MINUTES = 1440
@@ -317,6 +318,10 @@ export class AccountHealthManager {
       for (const provider of providers) {
         const accounts = storeManager.getAccountsByProviderId(provider.id, true)
         for (const account of accounts) {
+          // Skip user-disabled accounts so health checks never silently re-enable them
+          if (account.status === 'inactive') {
+            continue
+          }
           tasks.push({ provider, account })
         }
       }
@@ -333,18 +338,46 @@ export class AccountHealthManager {
             const checkedAt = Date.now()
             try {
               const result = await ProviderChecker.checkAccountToken(provider, account)
-              storeManager.updateAccount(account.id, {
-                status: result.valid ? 'active' : 'expired',
-                errorMessage: result.valid ? undefined : (result.error || 'Account validation failed'),
-                lastStatusCheck: checkedAt,
-              })
+              if (result.valid) {
+                storeManager.updateAccount(account.id, {
+                  status: 'active',
+                  errorMessage: undefined,
+                  lastStatusCheck: checkedAt,
+                })
+              } else {
+                const errText = result.error || 'Account validation failed'
+                const transient =
+                  !isAuthFailure(undefined, errText) &&
+                  isRetryableFailure(undefined, errText) &&
+                  /(timeout|timed out|econn|enotfound|ehostunreach|network|socket|rate.?limit|429|50[0-4]|service unavailable|temporarily)/i.test(errText)
+                if (transient) {
+                  storeManager.updateAccount(account.id, {
+                    errorMessage: errText,
+                    lastStatusCheck: checkedAt,
+                  })
+                } else {
+                  storeManager.updateAccount(account.id, {
+                    status: 'expired',
+                    errorMessage: errText,
+                    lastStatusCheck: checkedAt,
+                  })
+                }
+              }
             } catch (error) {
               const message = error instanceof Error ? error.message : 'Account validation error'
-              storeManager.updateAccount(account.id, {
-                status: 'error',
-                errorMessage: message,
-                lastStatusCheck: checkedAt,
-              })
+              const transient = isRetryableFailure(undefined, error)
+              if (transient) {
+                storeManager.updateAccount(account.id, {
+                  errorMessage: message,
+                  lastStatusCheck: checkedAt,
+                })
+              } else {
+                storeManager.updateAccount(account.id, {
+                  status: 'error',
+                  errorMessage: message,
+                  lastStatusCheck: checkedAt,
+                })
+              }
             }
           }
         }

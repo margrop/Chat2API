@@ -140,6 +140,7 @@ class StoreManager {
         await this.initializeAppLogManager(storagePath)
         await this.initializeRequestLogManager(storagePath)
         this.initializeDefaultModelMappings()
+        await this.initializeDefaultProviders()
         this.isInitialized = true
         this.initializationError = null
         console.log('[Store] Successfully recovered from corrupted data')
@@ -381,7 +382,7 @@ class StoreManager {
 
     return {
       ...rawConfig,
-      modelMappings: normalizeModelMappingsWithDefaults(rawConfig.modelMappings),
+      modelMappings: normalizeModelMappingsWithDefaults(rawConfig.modelMappings, Boolean(rawConfig.defaultModelMappingsSeeded)),
       defaultModelMappingsSeeded: config.defaultModelMappingsSeeded,
       requestLogConfig: normalizeRequestLogConfig(
         rawConfig.requestLogConfig || DEFAULT_REQUEST_LOG_CONFIG,

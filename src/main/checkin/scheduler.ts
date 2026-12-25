@@ -64,6 +64,8 @@ export class CheckinManager extends EventEmitter {
   private readonly randomFn: () => number
 
   private timer: ReturnType<typeof setTimeout> | null = null
+  private stopped = false
+  private scheduleGeneration = 0
   private nextTickAt: number | null = null
   private lastTickAt: number | null = null
   private ticking = false
@@ -120,6 +122,7 @@ export class CheckinManager extends EventEmitter {
       this.stop()
       return
     }
+    this.stopped = false
     if (this.timer) return
 
     const initialDelay = cfg.runOnStartup ? STARTUP_DELAY_MS : this.computeNextDelayMs(cfg)
@@ -128,6 +131,8 @@ export class CheckinManager extends EventEmitter {
   }
 
   stop(): void {
+    this.stopped = true
+    this.scheduleGeneration += 1
     if (this.timer) {
       clearTimeout(this.timer)
       this.timer = null
@@ -142,6 +147,8 @@ export class CheckinManager extends EventEmitter {
       this.stop()
       return
     }
+    this.stopped = false
+    this.scheduleGeneration += 1
     if (this.timer) {
       clearTimeout(this.timer)
       this.timer = null
@@ -151,20 +158,24 @@ export class CheckinManager extends EventEmitter {
 
   private scheduleNext(delayMs: number): void {
     const cfg = this.getConfig()
-    if (!cfg.enabled) {
+    if (this.stopped || !cfg.enabled) {
       this.nextTickAt = null
       return
     }
+    const gen = this.scheduleGeneration
     this.nextTickAt = this.nowFn() + delayMs
     this.timer = setTimeout(() => {
       this.timer = null
       this.nextTickAt = null
+      if (this.stopped || gen !== this.scheduleGeneration) {
+        return
+      }
       this.runCheckin({ force: false })
         .catch((err) => {
           this.store.addLog('error', `Scheduled auto check-in failed: ${err instanceof Error ? err.message : String(err)}`)
         })
         .finally(() => {
-          if (this.getConfig().enabled) {
+          if (!this.stopped && gen === this.scheduleGeneration && this.getConfig().enabled) {
             this.scheduleNext(this.computeNextDelayMs())
             this.emit('statusChanged', this.getStatus())
           }
@@ -245,7 +256,17 @@ export class CheckinManager extends EventEmitter {
           },
         }
 
-        const res = await adapter.checkin(account, mergedCtx)
+        let res: Awaited<ReturnType<typeof adapter.checkin>>
+        try {
+          res = await adapter.checkin(account, mergedCtx)
+        } catch (err) {
+          const errMessage = err instanceof Error ? err.message : String(err)
+          res = {
+            status: 'failed',
+            message: 'Check-in adapter threw an unexpected error',
+            error: errMessage,
+          }
+        }
         const record: CheckinRecord = {
           accountId: account.id,
           providerId: account.providerId,

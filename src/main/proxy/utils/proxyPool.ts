@@ -30,6 +30,9 @@ export const DEFAULT_OUTBOUND_PROXY_POOL_CONFIG: OutboundProxyPoolConfig = {
 }
 
 const ALLOWED_PROXY_PROTOCOLS = new Set(['http:', 'https:', 'socks5:', 'socks5h:'])
+const PROXY_HANDSHAKE_TIMEOUT_MS = 15_000
+const MAX_AGENT_CACHE_SIZE = 64
+const MAX_SOCKS5_FIELD_BYTES = 255
 
 export function parseProxyUrlList(
   raw: string | string[] | undefined,
@@ -91,9 +94,15 @@ function connectViaHttpProxy(
         : net.connect({ host: proxy.hostname, port: proxyPort })
 
     let settled = false
+    const timer = setTimeout(() => {
+      finish(new Error(`HTTP proxy CONNECT handshake timed out after ${PROXY_HANDSHAKE_TIMEOUT_MS}ms`))
+    }, PROXY_HANDSHAKE_TIMEOUT_MS)
+    timer.unref?.()
+
     const finish = (err?: Error, sock?: net.Socket) => {
       if (settled) return
       settled = true
+      clearTimeout(timer)
       if (err) {
         socket.destroy()
         reject(err)
@@ -158,13 +167,32 @@ function connectViaSocks5Proxy(
   targetPort: number
 ): Promise<net.Socket> {
   return new Promise((resolve, reject) => {
+    const hasAuth = Boolean(proxy.username || proxy.password)
+    const usernameBuf = Buffer.from(decodeURIComponent(proxy.username || ''), 'utf8')
+    const passwordBuf = Buffer.from(decodeURIComponent(proxy.password || ''), 'utf8')
+    const hostBufCheck = Buffer.from(targetHost, 'utf8')
+    if (usernameBuf.length > MAX_SOCKS5_FIELD_BYTES || passwordBuf.length > MAX_SOCKS5_FIELD_BYTES) {
+      reject(new Error(`SOCKS5 username and password must each be <= ${MAX_SOCKS5_FIELD_BYTES} bytes`))
+      return
+    }
+    if (hostBufCheck.length > MAX_SOCKS5_FIELD_BYTES) {
+      reject(new Error(`SOCKS5 target hostname must be <= ${MAX_SOCKS5_FIELD_BYTES} bytes`))
+      return
+    }
+
     const proxyPort = Number(proxy.port) || 1080
     const socket = net.connect({ host: proxy.hostname, port: proxyPort })
 
     let settled = false
+    const timer = setTimeout(() => {
+      finish(new Error(`SOCKS5 proxy handshake timed out after ${PROXY_HANDSHAKE_TIMEOUT_MS}ms`))
+    }, PROXY_HANDSHAKE_TIMEOUT_MS)
+    timer.unref?.()
+
     const finish = (err?: Error, sock?: net.Socket) => {
       if (settled) return
       settled = true
+      clearTimeout(timer)
       if (err) {
         socket.destroy()
         reject(err)
@@ -174,10 +202,6 @@ function connectViaSocks5Proxy(
     }
 
     socket.once('error', (err) => finish(err))
-
-    const hasAuth = Boolean(proxy.username || proxy.password)
-    const usernameBuf = Buffer.from(decodeURIComponent(proxy.username || ''), 'utf8')
-    const passwordBuf = Buffer.from(decodeURIComponent(proxy.password || ''), 'utf8')
 
     let stage: 'greeting' | 'auth' | 'connect' = 'greeting'
     let buffer = Buffer.alloc(0)
@@ -412,10 +436,22 @@ export class OutboundProxyPool {
   getAgent(proxyUrl: string, isHttpsTarget: boolean): http.Agent {
     const cacheKey = `${isHttpsTarget ? 'https' : 'http'}|${proxyUrl}`
     let agent = this.agentCache.get(cacheKey)
-    if (!agent) {
-      agent = createProxyAgent(proxyUrl, isHttpsTarget)
+    if (agent) {
+      // Refresh LRU order
+      this.agentCache.delete(cacheKey)
       this.agentCache.set(cacheKey, agent)
+      return agent
     }
+    if (this.agentCache.size >= MAX_AGENT_CACHE_SIZE) {
+      const oldestKey = this.agentCache.keys().next().value
+      if (oldestKey !== undefined) {
+        const oldestAgent = this.agentCache.get(oldestKey)
+        oldestAgent?.destroy()
+        this.agentCache.delete(oldestKey)
+      }
+    }
+    agent = createProxyAgent(proxyUrl, isHttpsTarget)
+    this.agentCache.set(cacheKey, agent)
     return agent
   }
 
@@ -457,15 +493,27 @@ export function installOutboundProxyInterceptors(axiosClient: AxiosInstance): vo
       return config
     }
 
-    const fullUrl = config.baseURL
-      ? new URL(config.url || '', config.baseURL).toString()
-      : config.url || ''
+    let fullUrl = config.url || ''
+    if (config.baseURL) {
+      try {
+        fullUrl = new URL(config.url || '', config.baseURL).toString()
+      } catch {
+        fullUrl = config.url || ''
+      }
+    }
 
     if (!fullUrl || isLocalhostTarget(fullUrl)) {
       return config
     }
 
-    const proxyUrl = outboundProxyPool.selectProxy()
+    const providerId: string | undefined =
+      (config as any).__quota2apiProviderId ||
+      (config.headers as any)?.['x-quota2api-provider-id']
+    if (config.headers && 'x-quota2api-provider-id' in (config.headers as any)) {
+      delete (config.headers as any)['x-quota2api-provider-id']
+    }
+
+    const proxyUrl = outboundProxyPool.selectProxy(providerId)
     if (!proxyUrl) {
       return config
     }
@@ -488,17 +536,21 @@ export function installOutboundProxyInterceptors(axiosClient: AxiosInstance): vo
       if (proxyUrl) {
         const status: number | undefined = error?.response?.status
         const code: string | undefined = error?.code
+        const errMsg = typeof error?.message === 'string' ? error.message : ''
+        const isProxyHandshakeFailure =
+          /HTTP proxy CONNECT|SOCKS5/i.test(errMsg)
         const isProxyOrNetworkFailure =
-          status === 403 ||
           status === 407 ||
-          status === 429 ||
           status === 502 ||
           status === 503 ||
+          isProxyHandshakeFailure ||
           code === 'ECONNREFUSED' ||
           code === 'ECONNRESET' ||
           code === 'ETIMEDOUT' ||
           code === 'ENOTFOUND' ||
-          code === 'EHOSTUNREACH'
+          code === 'EHOSTUNREACH' ||
+          code === 'EAI_AGAIN' ||
+          code === 'EPIPE'
 
         if (isProxyOrNetworkFailure) {
           outboundProxyPool.markProxyFailed(proxyUrl)
