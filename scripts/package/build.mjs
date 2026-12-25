@@ -20,7 +20,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { qnapVersion, synologyVersion } from './nas-version.mjs'
+import { fnosVersion, qnapVersion, synologyVersion } from './nas-version.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const DIST = path.join(ROOT, 'dist')
@@ -182,7 +182,7 @@ function buildFnos() {
   fs.writeFileSync(
     manifestFile,
     manifestRaw
-      .replace(/^version\s*=.*$/m, `version               = ${version}`)
+      .replace(/^version\s*=.*$/m, `version               = ${fnosVersion(version)}`)
       .replace(/^platform\s*=.*$/m, `platform              = ${arch}`)
   )
 
