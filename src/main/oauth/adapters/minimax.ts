@@ -174,7 +174,7 @@ export class MiniMaxAdapter extends BaseOAuthAdapter {
       }
     }
 
-    console.log('[MiniMax OAuth] Validating token:', token.substring(0, 50) + '...')
+    console.log('[MiniMax OAuth] Validating token')
 
     try {
       // Parse token to extract realUserID and JWT
@@ -190,7 +190,6 @@ export class MiniMaxAdapter extends BaseOAuthAdapter {
         realUserID = this.extractUserIdFromToken(token) || ''
       }
 
-      console.log('[MiniMax OAuth] realUserID:', realUserID, 'jwtToken:', jwtToken.substring(0, 30) + '...')
 
       if (!realUserID) {
         return {
@@ -238,7 +237,6 @@ export class MiniMaxAdapter extends BaseOAuthAdapter {
       )
 
       console.log('[MiniMax OAuth] Validation response status:', response.status)
-      console.log('[MiniMax OAuth] Validation response data:', JSON.stringify(response.data))
 
       if (
         response.status !== 200 ||

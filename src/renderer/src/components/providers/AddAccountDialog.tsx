@@ -282,8 +282,7 @@ export function AddAccountDialog({
       let finalCredentials = { ...credentials }
       if (provider?.id === 'minimax' && credentials.realUserID && credentials.realUserID.trim()) {
         // realUserID is provided separately, keep both fields
-        console.log('[AddAccountDialog] MiniMax realUserID provided:', credentials.realUserID)
-      }
+        }
 
       const data = {
         name: name.trim(),

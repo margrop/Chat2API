@@ -146,7 +146,7 @@ export class GLMAdapter {
       }
     )
 
-    console.log('[GLM] Token response:', JSON.stringify(response.data, null, 2))
+    console.log('[GLM] Token response status:', response.status)
     const { code, status, message } = response.data || {}
     const isSuccess = code === 0 || status === 0
     if (response.status !== 200 || !isSuccess) {
