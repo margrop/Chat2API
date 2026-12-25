@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { LogEntry } from '../store/types.ts'
@@ -17,7 +18,9 @@ export class AppLogManager {
   private initialized = false
   private persistTimer: NodeJS.Timeout | null = null
   private dirty = false
+  private firstDirtyAt: number | null = null
   private readonly persistDelayMs = 2000
+  private readonly maxPersistDelayMs = 10000
 
   constructor(options: AppLogManagerOptions) {
     this.storageDir = options.storageDir
@@ -122,14 +125,12 @@ export class AppLogManager {
   getStats(): AppLogStats {
     this.ensureInitialized()
 
-    return this.logs.reduce<AppLogStats>(
-      (stats, entry) => ({
-        ...stats,
-        total: stats.total + 1,
-        [entry.level]: stats[entry.level] + 1,
-      }),
-      { total: 0, info: 0, warn: 0, error: 0, debug: 0 },
-    )
+    const stats: AppLogStats = { total: 0, info: 0, warn: 0, error: 0, debug: 0 }
+    for (const entry of this.logs) {
+      stats.total += 1
+      stats[entry.level] += 1
+    }
+    return stats
   }
 
   getTrend(days: number = 7): AppLogTrendPoint[] {
@@ -227,15 +228,30 @@ export class AppLogManager {
 
   private schedulePersist(): void {
     this.dirty = true
+    const now = Date.now()
+    if (this.firstDirtyAt === null) {
+      this.firstDirtyAt = now
+    }
+
+    const elapsed = now - this.firstDirtyAt
+    if (elapsed >= this.maxPersistDelayMs) {
+      if (this.persistTimer) {
+        clearTimeout(this.persistTimer)
+        this.persistTimer = null
+      }
+      this.persistNow()
+      return
+    }
 
     if (this.persistTimer) {
       clearTimeout(this.persistTimer)
     }
 
+    const delay = Math.min(this.persistDelayMs, this.maxPersistDelayMs - elapsed)
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null
       this.persistNow()
-    }, this.persistDelayMs)
+    }, delay)
   }
 
   private persistNow(): void {
@@ -244,8 +260,16 @@ export class AppLogManager {
     }
 
     const content = this.logs.map((entry) => JSON.stringify(entry)).join('\n')
-    writeFileSync(this.logFile, content, { encoding: 'utf-8', mode: 0o600 })
-    try { chmodSync(this.logFile, 0o600) } catch { /* ignore on non-POSIX */ }
+    const tmpFile = `${this.logFile}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
+    try {
+      writeFileSync(tmpFile, content, { encoding: 'utf-8', mode: 0o600 })
+      try { chmodSync(tmpFile, 0o600) } catch { /* ignore on non-POSIX */ }
+      renameSync(tmpFile, this.logFile)
+    } catch (error) {
+      try { unlinkSync(tmpFile) } catch { /* ignore */ }
+      throw error
+    }
     this.dirty = false
+    this.firstDirtyAt = null
   }
 }

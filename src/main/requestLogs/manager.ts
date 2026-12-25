@@ -1,4 +1,5 @@
-import { chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { chmodSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { RequestLogEntry } from '../store/types.ts'
@@ -28,7 +29,9 @@ export class RequestLogManager {
   private initialized = false
   private persistTimer: NodeJS.Timeout | null = null
   private dirty = false
+  private firstDirtyAt: number | null = null
   private readonly persistDelayMs = 2000
+  private readonly maxPersistDelayMs = 10000
 
   constructor(options: RequestLogManagerOptions) {
     this.storageDir = options.storageDir
@@ -236,15 +239,30 @@ export class RequestLogManager {
 
   private schedulePersist(): void {
     this.dirty = true
+    const now = Date.now()
+    if (this.firstDirtyAt === null) {
+      this.firstDirtyAt = now
+    }
+
+    const elapsed = now - this.firstDirtyAt
+    if (elapsed >= this.maxPersistDelayMs) {
+      if (this.persistTimer) {
+        clearTimeout(this.persistTimer)
+        this.persistTimer = null
+      }
+      this.persistNow()
+      return
+    }
 
     if (this.persistTimer) {
       clearTimeout(this.persistTimer)
     }
 
+    const delay = Math.min(this.persistDelayMs, this.maxPersistDelayMs - elapsed)
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null
       this.persistNow()
-    }, this.persistDelayMs)
+    }, delay)
   }
 
   private persistNow(): void {
@@ -253,9 +271,17 @@ export class RequestLogManager {
     }
 
     const content = this.requestLogs.map((entry) => JSON.stringify(entry)).join('\n')
-    writeFileSync(this.logFile, content, { encoding: 'utf-8', mode: 0o600 })
-    try { chmodSync(this.logFile, 0o600) } catch { /* ignore on non-POSIX */ }
+    const tmpFile = `${this.logFile}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
+    try {
+      writeFileSync(tmpFile, content, { encoding: 'utf-8', mode: 0o600 })
+      try { chmodSync(tmpFile, 0o600) } catch { /* ignore on non-POSIX */ }
+      renameSync(tmpFile, this.logFile)
+    } catch (error) {
+      try { unlinkSync(tmpFile) } catch { /* ignore */ }
+      throw error
+    }
     this.dirty = false
+    this.firstDirtyAt = null
   }
 }
 

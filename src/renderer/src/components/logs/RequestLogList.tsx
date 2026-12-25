@@ -93,7 +93,27 @@ export function RequestLogList() {
       const filter = statusFilter === 'all' ? {} : { status: statusFilter }
       const result = await window.electronAPI?.requestLogs?.get({ ...filter, limit: 200 })
       if (result) {
-        if (JSON.stringify(result) !== JSON.stringify(logsRef.current)) {
+        const prev = logsRef.current
+        let changed = result.length !== prev.length
+        if (!changed) {
+          for (let i = 0; i < result.length; i++) {
+            const a = result[i]
+            const b = prev[i]
+            if (
+              a.id !== b.id ||
+              a.status !== b.status ||
+              a.statusCode !== b.statusCode ||
+              a.latency !== b.latency ||
+              a.timestamp !== b.timestamp ||
+              a.responseStatus !== b.responseStatus ||
+              a.errorMessage !== b.errorMessage
+            ) {
+              changed = true
+              break
+            }
+          }
+        }
+        if (changed) {
           logsRef.current = result
           setLogs(result)
         }

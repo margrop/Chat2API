@@ -247,12 +247,12 @@ router.post('/completions', async (ctx: Context) => {
         providerName: provider.name,
         accountId: account.id,
         accountName: account.name,
-        requestBody: JSON.stringify(request),
+        requestBody: config.requestLogConfig?.includeBodies ? JSON.stringify(request) : undefined,
         userInput,
         webSearch: request.web_search,
         reasoningEffort: request.reasoning_effort,
         responseStatus: errorStatus,
-        responseBody: errorResponseBody,
+        responseBody: config.requestLogConfig?.includeBodies ? errorResponseBody : undefined,
         latency,
         isStream: request.stream || false,
         errorMessage,
@@ -267,11 +267,7 @@ router.post('/completions', async (ctx: Context) => {
 
     proxyStatusManager.recordRequestSuccess(latency)
 
-    storeManager.updateAccount(account.id, {
-      lastUsed: Date.now(),
-      requestCount: (account.requestCount || 0) + 1,
-      todayUsed: (account.todayUsed || 0) + 1,
-    })
+    storeManager.recordAccountUsage(account.id)
 
     storeManager.addLog('debug', `Request succeeded`, {
       requestId,
@@ -287,9 +283,11 @@ router.post('/completions', async (ctx: Context) => {
       result.body = ensureResponseUsage(result.body, request)
     }
 
+    const includeBodies = Boolean(config.requestLogConfig?.includeBodies)
+    const serializedRequestBody = includeBodies ? JSON.stringify(request) : undefined
     const userInput = extractUserInput(request.messages)
-    // Prepare response body for logging (only for non-stream requests)
-    const responseBodyForLog = !request.stream && result.body
+    // Prepare response body for logging (only for non-stream requests when includeBodies is enabled)
+    const responseBodyForLog = includeBodies && !request.stream && result.body
       ? JSON.stringify(result.body)
       : undefined
 
@@ -310,7 +308,7 @@ router.post('/completions', async (ctx: Context) => {
         providerName: provider.name,
         accountId: account.id,
         accountName: account.name,
-        requestBody: JSON.stringify(request),
+        requestBody: serializedRequestBody,
         userInput,
         webSearch: request.web_search,
         reasoningEffort: request.reasoning_effort,
@@ -334,7 +332,7 @@ router.post('/completions', async (ctx: Context) => {
         providerName: provider.name,
         accountId: account.id,
         accountName: account.name,
-        requestBody: JSON.stringify(request),
+        requestBody: serializedRequestBody,
         userInput,
         webSearch: request.web_search,
         reasoningEffort: request.reasoning_effort,

@@ -65,6 +65,10 @@ class StoreManager {
   private initializationError: Error | null = null
   private requestLogManager: RequestLogManager | null = null
   private appLogManager: AppLogManager | null = null
+  private pendingAccountUsage: Map<string, { lastUsed: number; requestDelta: number; todayUsedDelta: number }> = new Map()
+  private pendingStatistics: PersistentStatistics | null = null
+  private statsFlushTimer: NodeJS.Timeout | null = null
+  private readonly statsFlushDelayMs = 5000
   private plaintextFallbackWarned: boolean = false
   private storageEncryptionActive: boolean = false
 
@@ -519,15 +523,77 @@ class StoreManager {
   }
 
   private shouldRecordLog(level: LogLevel): boolean {
-    const config = this.normalizeConfig(this.store!.get('config') || DEFAULT_CONFIG)
-    return this.getLogPriority(level) >= this.getLogPriority(config.logLevel)
+    const rawConfig = this.store?.get('config') as Partial<AppConfig> | undefined
+    const configuredLevel = rawConfig?.logLevel || DEFAULT_CONFIG.logLevel
+    return this.getLogPriority(level) >= this.getLogPriority(configuredLevel)
   }
 
   private getCombinedLogs(): LogEntry[] {
     return this.getAppLogManager().exportLogs()
   }
 
+  private scheduleStatsFlush(): void {
+    if (this.statsFlushTimer) return
+    this.statsFlushTimer = setTimeout(() => {
+      this.statsFlushTimer = null
+      this.flushAccountUsageAndStats()
+    }, this.statsFlushDelayMs)
+    this.statsFlushTimer.unref?.()
+  }
+
+  recordAccountUsage(accountId: string, now: number = Date.now()): void {
+    this.ensureInitialized()
+    const existing = this.pendingAccountUsage.get(accountId)
+    if (existing) {
+      existing.lastUsed = Math.max(existing.lastUsed, now)
+      existing.requestDelta += 1
+      existing.todayUsedDelta += 1
+    } else {
+      this.pendingAccountUsage.set(accountId, {
+        lastUsed: now,
+        requestDelta: 1,
+        todayUsedDelta: 1,
+      })
+    }
+    this.scheduleStatsFlush()
+  }
+
+  flushAccountUsageAndStats(): void {
+    if (this.statsFlushTimer) {
+      clearTimeout(this.statsFlushTimer)
+      this.statsFlushTimer = null
+    }
+    if (!this.store) return
+    if (this.pendingAccountUsage.size > 0) {
+      const pending = this.pendingAccountUsage
+      this.pendingAccountUsage = new Map()
+      const accounts = this.store.get('accounts') || []
+      let modified = false
+      for (let i = 0; i < accounts.length; i++) {
+        const delta = pending.get(accounts[i].id)
+        if (delta) {
+          accounts[i] = {
+            ...accounts[i],
+            lastUsed: Math.max(accounts[i].lastUsed || 0, delta.lastUsed),
+            requestCount: (accounts[i].requestCount || 0) + delta.requestDelta,
+            todayUsed: (accounts[i].todayUsed || 0) + delta.todayUsedDelta,
+          }
+          modified = true
+        }
+      }
+      if (modified) {
+        this.store.set('accounts', accounts)
+      }
+    }
+    if (this.pendingStatistics) {
+      const toPersist = this.pendingStatistics
+      this.pendingStatistics = null
+      this.store.set('statistics', toPersist)
+    }
+  }
+
   flushPendingWrites(): void {
+    this.flushAccountUsageAndStats()
     this.appLogManager?.flushSync()
     this.requestLogManager?.flushSync()
   }
@@ -1184,7 +1250,7 @@ class StoreManager {
    */
   getStatistics(): PersistentStatistics {
     this.ensureInitialized()
-    return this.store!.get('statistics') || DEFAULT_STATISTICS
+    return this.pendingStatistics || this.store!.get('statistics') || DEFAULT_STATISTICS
   }
 
   /**
@@ -1198,7 +1264,8 @@ class StoreManager {
       ...updates,
       lastUpdated: Date.now(),
     }
-    this.store!.set('statistics', newStats)
+    this.pendingStatistics = newStats
+    this.scheduleStatsFlush()
     return newStats
   }
 
@@ -1213,7 +1280,7 @@ class StoreManager {
     accountId?: string
   ): PersistentStatistics {
     this.ensureInitialized()
-    const stats = this.store!.get('statistics') || DEFAULT_STATISTICS
+    const stats = this.pendingStatistics || this.store!.get('statistics') || DEFAULT_STATISTICS
     const today = new Date().toISOString().split('T')[0]
     
     const newStats: PersistentStatistics = {
@@ -1621,7 +1688,9 @@ class StoreManager {
       })
     }
     
-    this.store!.set('sessions', remainingSessions)
+    if (removedCount > 0) {
+      this.store!.set('sessions', remainingSessions)
+    }
     
     return removedCount
   }

@@ -126,9 +126,18 @@ export class FileStore<T extends Record<string, unknown> = Record<string, unknow
     const content = this.encryptionKey
       ? encryptPayload(serialized, this.encryptionKey)
       : serialized
-    const tmpPath = `${this.path}.${process.pid}.${Date.now()}.tmp`
-    fs.writeFileSync(tmpPath, content, { encoding: 'utf8', mode: 0o600 })
-    fs.renameSync(tmpPath, this.path)
+    const tmpPath = `${this.path}.${process.pid}.${Date.now()}.${crypto.randomBytes(6).toString('hex')}.tmp`
+    try {
+      fs.writeFileSync(tmpPath, content, { encoding: 'utf8', mode: 0o600 })
+      fs.renameSync(tmpPath, this.path)
+    } catch (error) {
+      try {
+        fs.unlinkSync(tmpPath)
+      } catch {
+        // ignore cleanup error
+      }
+      throw error
+    }
   }
 
   get store(): T {

@@ -148,17 +148,18 @@ export function ModelList() {
   const loadEffectiveModels = useCallback(async () => {
     try {
       const enabledProviders = providers.filter(p => p.enabled)
-      const newMap: Record<string, EffectiveModel[]> = {}
-      
-      for (const provider of enabledProviders) {
-        try {
-          const models = await window.electronAPI.providers.getEffectiveModels(provider.id)
-          newMap[provider.id] = models
-        } catch (error) {
-          console.error(`Failed to load models for provider ${provider.id}:`, error)
-          newMap[provider.id] = []
-        }
-      }
+      const entries = await Promise.all(
+        enabledProviders.map(async (provider) => {
+          try {
+            const models = await window.electronAPI.providers.getEffectiveModels(provider.id)
+            return [provider.id, models] as const
+          } catch (error) {
+            console.error(`Failed to load models for provider ${provider.id}:`, error)
+            return [provider.id, [] as EffectiveModel[]] as const
+          }
+        }),
+      )
+      const newMap: Record<string, EffectiveModel[]> = Object.fromEntries(entries)
       
       setEffectiveModelsMap(newMap)
     } catch (error) {
