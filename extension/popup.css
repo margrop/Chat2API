@@ -134,6 +134,33 @@ body {
   cursor: pointer;
 }
 
+.warning-box {
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.warning-box.hidden {
+  display: none;
+}
+
+.warning-text {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #92400e;
+}
+
+.warning-confirm {
+  font-size: 11px;
+  font-weight: 600;
+  color: #78350f;
+}
+
 .btn-primary {
   width: 100%;
   padding: 9px 12px;
