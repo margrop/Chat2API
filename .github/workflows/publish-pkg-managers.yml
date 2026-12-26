@@ -101,7 +101,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.check.outputs.skip != 'true'
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Download macOS DMG assets and compute SHA256
         if: steps.check.outputs.skip != 'true'
@@ -171,7 +171,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.check.outputs.skip != 'true'
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Download Windows portable asset and compute SHA256
         if: steps.check.outputs.skip != 'true'
@@ -223,7 +223,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Generate Winget manifests artifact (for initial or manual submission)
         env:

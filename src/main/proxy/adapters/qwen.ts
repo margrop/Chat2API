@@ -1078,7 +1078,8 @@ export class QwenStreamHandler {
 
       let decompressStream: any = stream
       
-      const contentEncoding = response?.headers?.['content-encoding']?.toLowerCase()
+      const rawContentEncoding = response?.headers?.['content-encoding']
+      const contentEncoding = typeof rawContentEncoding === 'string' ? rawContentEncoding.toLowerCase() : undefined
       if (contentEncoding === 'gzip') {
         console.log('[Qwen] Decompressing gzip stream...')
         decompressStream = stream.pipe(createGunzip())
