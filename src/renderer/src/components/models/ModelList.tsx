@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, memo, useEffect } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -42,7 +43,7 @@ interface ModelRowProps {
   isSelected: boolean
   onSelect: (modelId: string) => void
   onCopyModel: (modelName: string) => void
-  t: (key: string, params?: Record<string, any>) => string
+  t: TFunction
 }
 
 const PAGE_SIZE = 50
