@@ -140,7 +140,7 @@ export function mapOAuthCredentials(
 export function getCredentialFieldTranslation(
   providerId: string | undefined,
   field: CredentialField,
-  t: (key: string, options?: { defaultValue?: string }) => string,
+  t: { (key: string): string; (key: string, options: { defaultValue: string }): string },
 ): { label: string; placeholder: string; helpText: string } {
   const translations: Record<string, Record<string, { label: string; placeholder: string; helpText: string }>> = {
     deepseek: {
